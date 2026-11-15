@@ -92,6 +92,16 @@ En vez de correr Redis y el server de WSS a mano, `docker-compose.yml` levanta l
 
 El server queda en `localhost:3005`, igual que `wss:dev` — el resto del setup (correr Next en otra terminal) es igual.
 
+### Postgres (Drizzle)
+
+`docker-compose.yml` incluye un Postgres 18 para desarrollo, con datos persistentes en un volumen (`docker compose down` no los borra; `down -v` sí). Queda en `localhost:5433` y `.env.development` ya trae el `DATABASE_URL` correspondiente.
+
+- Levantar solo la DB: `docker compose up -d postgres`
+- Schema en `src/db/schema.ts`; migraciones SQL en `drizzle/` (se versionan)
+- Generar una migración tras tocar el schema: `bun run db:generate`
+- Aplicarla: `bun run db:migrate` (usa `DATABASE_URL` del entorno si está seteada, si no la de `.env.development`)
+- Explorar datos: `bun run db:studio`
+
 ## Datos personales y retención
 
 - **Sesiones:** el wss no guarda IP ni User-Agent. El `userId` de un usuario público es `publico-<aleatorio>`.

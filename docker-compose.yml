@@ -4,6 +4,24 @@ services:
     ports:
       - '6379:6379'
 
+  # Puerto del host 5433 para convivir con un Postgres local en el 5432; dentro de la red de compose
+  # el wss llega por `postgres:5432`.
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ludidactas
+      POSTGRES_PASSWORD: ludidactas
+      POSTGRES_DB: ludidactas
+    ports:
+      - '5433:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ludidactas']
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
   wss:
     build:
       context: .
@@ -13,8 +31,15 @@ services:
     environment:
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - DATABASE_URL=postgres://ludidactas:ludidactas@postgres:5432/ludidactas
       - PORT=3005
     ports:
       - '3005:3005'
     depends_on:
-      - redis
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

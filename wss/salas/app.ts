@@ -262,7 +262,7 @@ export namespace Salas {
     await db.guardarSala(salaData)
     await db.agregarSalaAProfe(email, id)
     await db.marcarActividad(id)
-    // La sala nace con ids por sala: esta marca es la que usa `migrar-ids` para saltearla.
+    // La sala nace con ids por sala: esta marca es la que usa `ids-opacos` para saltearla.
     await redis.set(`sala:${id}:migrado_ids`, String(Date.now()))
 
     console.log(`🏠 Sala ${id} creada para profe ${email}`)

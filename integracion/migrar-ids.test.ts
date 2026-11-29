@@ -1,11 +1,18 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test'
 import { tableroVacio } from '@/lib/go/motor'
-import { clavePendientes, clavesDeBackup } from '../wss/migraciones/backup'
 import { migraciones } from '../wss/migraciones'
-import { correrMigraciones, type EntradaPendiente } from '../wss/migraciones/runner'
+import { clavePendientes, clavesDeBackup } from '../wss/migraciones/backup'
+import { MIGRACION_ID, planificarIds } from '../wss/migraciones/ids-opacos'
+import {
+  armarPlan,
+  correrMigraciones,
+  loguearResumenPlan,
+  restaurarMigracion,
+  type EntradaPendiente,
+  type PlanMigracion,
+} from '../wss/migraciones/runner'
 import redis from '../wss/redis'
 import { borrarSala, eliminarSalaDeProfe } from '../wss/salas/db'
-import { migrarIds } from '../wss/scripts/migrar-ids'
 import { MetodosLogin, RolSala } from '../wss/validators/auth'
 import { CONFIG_DEFAULTS } from '../wss/validators/overlay'
 import type { SalaData } from '../wss/validators/salas'
@@ -232,60 +239,64 @@ async function volcar(...ids: string[]): Promise<Record<string, unknown>> {
   return salida
 }
 
-let idEstudiante: string
-let idOtro: string
-let idDos: string
-let idDosRota: string
-let idPorNombre: string
-let idGoogle: string
-let antes: Record<string, unknown>
-let tras_dry_run: Record<string, unknown>
-let simulacro: Awaited<ReturnType<typeof migrarIds>>
-let resultado: Awaited<ReturnType<typeof migrarIds>>
-let consola: string
+async function limpiarControl(prefijo: string): Promise<void> {
+  const { meta, datos, ttls } = clavesDeBackup(prefijo, MIGRACION_ID)
+  await redis.del(`${prefijo}:aplicadas`, clavePendientes(prefijo, MIGRACION_ID), meta, datos, ttls)
+}
 
-beforeAll(async () => {
-  await sembrar()
-  antes = await volcar(...salasMigradas, salaRotaId)
+describe('migración ids-opacos', () => {
+  let idEstudiante: string
+  let idOtro: string
+  let idDos: string
+  let idDosRota: string
+  let idPorNombre: string
+  let idGoogle: string
+  let antes: Record<string, unknown>
+  let trasPlan: Record<string, unknown>
+  let plan: PlanMigracion
+  let corridas: string[]
+  let consola: string
 
-  const salida: string[] = []
-  const espias = (['log', 'error', 'warn'] as const).map((m) =>
-    spyOn(console, m).mockImplementation((...args: unknown[]) => void salida.push(args.map(String).join(' ')))
-  )
-  try {
-    simulacro = await migrarIds({ dryRun: true, prefijo: prefijoCtl })
-    expect(simulacro.migradas).toBeGreaterThanOrEqual(1)
-    tras_dry_run = await volcar(...salasMigradas, salaRotaId)
-    resultado = await migrarIds({ dryRun: false, prefijo: prefijoCtl })
-  } finally {
-    espias.forEach((e) => e.mockRestore())
-  }
-  consola = salida.join('\n')
+  beforeAll(async () => {
+    await sembrar()
+    antes = await volcar(...salasMigradas, salaRotaId)
 
-  const idDe = async (sala: string, identidad: string) => (await redis.hget(`sala:${sala}:ids`, identidad))!
-  idEstudiante = await idDe(salaId, dni)
-  idOtro = await idDe(salaId, otroJugador)
-  idDos = await idDe(salaId, dniDos)
-  idDosRota = await idDe(salaRotaId, dniDos)
-  idPorNombre = await idDe(salaNombreId, nombrePorNombre)
-  idGoogle = await idDe(salaGoogleId, emailGoogle)
-})
+    const salida: string[] = []
+    const espias = (['log', 'error', 'warn'] as const).map((m) =>
+      spyOn(console, m).mockImplementation((...args: unknown[]) => void salida.push(args.map(String).join(' ')))
+    )
+    try {
+      plan = await armarPlan(redis, planificarIds)
+      loguearResumenPlan(MIGRACION_ID, plan, true, prefijoCtl)
+      trasPlan = await volcar(...salasMigradas, salaRotaId)
+      corridas = await correrMigraciones(redis, migraciones, { prefijo: prefijoCtl, exigirExclusividad: false })
+    } finally {
+      espias.forEach((e) => e.mockRestore())
+    }
+    consola = salida.join('\n')
 
-afterAll(async () => {
-  for (const id of [...salasMigradas, salaRotaId]) {
-    await borrarSala(id)
-    await eliminarSalaDeProfe(emailProfe, id)
-  }
-  await redis.srem(`profe:${emailProfe}:salas`, ...salasMigradas, salaRotaId)
-  await redis.del(clavePendientes(prefijoCtl, 'ids-opacos'))
-})
+    const idDe = async (sala: string, identidad: string) => (await redis.hget(`sala:${sala}:ids`, identidad))!
+    idEstudiante = await idDe(salaId, dni)
+    idOtro = await idDe(salaId, otroJugador)
+    idDos = await idDe(salaId, dniDos)
+    idDosRota = await idDe(salaRotaId, dniDos)
+    idPorNombre = await idDe(salaNombreId, nombrePorNombre)
+    idGoogle = await idDe(salaGoogleId, emailGoogle)
+  })
 
-describe('migrar ids', () => {
-  it('--dry-run no cambia ninguna clave y clasifica los pendientes sin error', async () => {
-    expect(tras_dry_run).toEqual(antes)
-    expect(simulacro.conError).toEqual([])
-    expect(simulacro.salasConPendientes).toContain(salaRotaId)
-    expect(simulacro.pendientes).toBeGreaterThanOrEqual(7)
+  afterAll(async () => {
+    for (const id of [...salasMigradas, salaRotaId]) {
+      await borrarSala(id)
+      await eliminarSalaDeProfe(emailProfe, id)
+    }
+    await redis.srem(`profe:${emailProfe}:salas`, ...salasMigradas, salaRotaId)
+    await limpiarControl(prefijoCtl)
+  })
+
+  it('armarPlan no cambia ninguna clave y clasifica los pendientes sin error', () => {
+    expect(trasPlan).toEqual(antes)
+    expect(plan.unidades.map((u) => u.etiqueta)).toEqual(expect.arrayContaining([...salasMigradas, salaRotaId]))
+    expect(plan.pendientes.filter((p) => p.unidad === salaRotaId)).toHaveLength(7)
   })
 
   it('no imprime datos personales y reporta la sala con pendientes por su id', () => {
@@ -294,6 +305,7 @@ describe('migrar ids', () => {
   })
 
   it('los ids quedan con la identidad sin cifrar como campo', async () => {
+    expect(corridas).toEqual([MIGRACION_ID])
     expect((await redis.hkeys(`sala:${salaId}:ids`)).sort()).toEqual([dni, dniDos, otroJugador].sort())
     expect(await redis.hkeys(`sala:${salaNombreId}:ids`)).toEqual([nombrePorNombre])
     expect(await redis.hkeys(`sala:${salaGoogleId}:ids`)).toEqual([emailGoogle])
@@ -304,9 +316,6 @@ describe('migrar ids', () => {
   })
 
   it('la planilla queda por id, sin IP ni User-Agent', async () => {
-    expect(resultado.conError).toEqual([])
-    expect(resultado.salasConPendientes).toContain(salaRotaId)
-
     expect((await redis.hkeys(`sala:${salaId}:estudiantes`)).sort()).toEqual([idEstudiante, idDos].sort())
     const documentos = await redis.hgetall(`sala:${salaId}:estudiantes`)
     const estudiante = JSON.parse(documentos[idEstudiante])
@@ -349,7 +358,7 @@ describe('migrar ids', () => {
     expect((await redis.smembers(`sala:${salaId}:allowed_list`)).sort()).toEqual([dni, dniDos].sort())
     expect(await redis.hgetall(`sala:${salaId}:allowed_names`)).toEqual({ [dni]: nombreInvitado })
     expect((await redis.smembers(`profe:${emailProfe}:salas`)).sort()).toEqual([...salasMigradas].sort())
-    expect(await redis.hget(`salas_owners`, salaId)).toBe(emailProfe)
+    expect(await redis.hget('salas_owners', salaId)).toBe(emailProfe)
     expect(JSON.parse((await redis.hget('salas', salaId))!)).toEqual(salaDe(salaId))
     expect(await redis.hgetall(`sala:${salaId}:partidas_drive_pendientes`)).toEqual({
       p1: JSON.stringify(pendienteViejo),
@@ -365,24 +374,31 @@ describe('migrar ids', () => {
 
     expect(await redis.hkeys(`sala:${salaGoogleId}:estudiantes`)).toEqual([idGoogle])
     expect(idGoogle).not.toBe(emailGoogle)
-    expect((await redis.smembers(`sala:${salaGoogleId}:allowed_list`))).toEqual([emailGoogle])
+    expect(await redis.smembers(`sala:${salaGoogleId}:allowed_list`)).toEqual([emailGoogle])
   })
 
-  it('desvía los ítems malformados y tipos inesperados a pendientes:<id> y migra el resto sano de la sala', async () => {
+  it('en una sala con datos rotos, los datos válidos migran a id opaco', async () => {
     expect(await redis.hkeys(`sala:${salaRotaId}:estudiantes`)).toEqual([idDosRota])
     expect(idDosRota).not.toBe(dniDos)
 
     const eventosRota = (await redis.lrange(`sala:${salaRotaId}:asistencia`, 0, -1)).map((s) => JSON.parse(s))
     expect(eventosRota).toEqual([{ userId: idDosRota, evento: 'conexion', ts: 10, v: 0 }])
+  })
 
+  it('los ítems malformados y claves con tipo inesperado se sacan de las claves activas', async () => {
     expect(await redis.exists(`sala:${salaRotaId}:asistencia_pendiente`)).toBe(0)
     expect(await redis.exists(`sala:${salaRotaId}:go:p_rota`)).toBe(0)
     expect(await redis.smembers(`sala:${salaRotaId}:go`)).not.toContain('p_rota')
     expect(await redis.exists(`sala:${salaRotaId}:go:basura_set`)).toBe(0)
     expect(await redis.exists(`sala:${salaRotaId}:go:activa:${dni}`)).toBe(0)
     expect(await redis.exists(`sala:${salaRotaId}:poll:p1:votantes`)).toBe(0)
+  })
 
-    const guardadas = Object.values(await redis.hgetall(clavePendientes(prefijoCtl, 'ids-opacos')))
+  it('las entradas rechazadas quedan en pendientes:ids-opacos con su valor o DUMP y TTL', async () => {
+    const clave = clavePendientes(prefijoCtl, MIGRACION_ID)
+    expect(await redis.ttl(clave)).toBeGreaterThan(0)
+
+    const guardadas = Object.values(await redis.hgetall(clave))
       .map((s) => JSON.parse(s) as EntradaPendiente)
       .filter((e) => e.unidad === salaRotaId)
     expect(guardadas).toHaveLength(7)
@@ -395,24 +411,119 @@ describe('migrar ids', () => {
     }
   })
 
-  it('migrar dos veces da el mismo resultado', async () => {
+  it('correr dos veces es idempotente y no cambia ninguna clave', async () => {
     const primera = await volcar(...salasMigradas, salaRotaId)
-    const segunda = await migrarIds({ dryRun: false, prefijo: prefijoCtl })
-    expect(segunda.salteadas).toBeGreaterThanOrEqual(1)
-    expect(segunda.conError).toEqual([])
+    const segunda = await correrMigraciones(redis, migraciones, { prefijo: prefijoCtl, exigirExclusividad: false })
+    expect(segunda).toEqual([])
     expect(await volcar(...salasMigradas, salaRotaId)).toEqual(primera)
   })
+})
 
-  it('sin --dry-run exige --confirmar', async () => {
-    const proceso = Bun.spawn(['bun', 'run', 'wss/scripts/migrar-ids.ts'], {
-      stdout: 'pipe',
-      stderr: 'pipe',
-      env: process.env,
+describe('ids-opacos en sala mixta (datos pre-migración + ids opacos vivos)', () => {
+  const sufijoMixta = crypto.randomUUID()
+  const prefijoMixta = `test-migrar-ids-mixta-ctl-${sufijoMixta}`
+  const salaMixtaId = `test-migrar-ids-mixta-${sufijoMixta}`
+  const opacoExistente = 'aaaa111122223333'
+  const opacoOtro = 'bbbb444455556666'
+
+  beforeAll(async () => {
+    await redis.hset('salas', salaMixtaId, JSON.stringify(salaDe(salaMixtaId)))
+    await redis.hset(`sala:${salaMixtaId}:ids`, dni, opacoExistente, otroJugador, opacoOtro)
+    await redis.hset(
+      `sala:${salaMixtaId}:estudiantes`,
+      dni,
+      JSON.stringify({ ...sesionVieja, idSala: salaMixtaId, nombre: 'Nombre Viejo', userId: dni }),
+      opacoExistente,
+      JSON.stringify({ ...sesionVieja, idSala: salaMixtaId, nombre: 'Nombre Nuevo', userId: opacoExistente }),
+      opacoOtro,
+      JSON.stringify({
+        rol: RolSala.Estudiante,
+        idSala: salaMixtaId,
+        metodo: MetodosLogin.Nombre,
+        nombre: otroJugador,
+        userId: opacoOtro,
+      })
+    )
+    await redis.rpush(
+      `sala:${salaMixtaId}:asistencia`,
+      JSON.stringify({ userId: dni, evento: 'conexion', ts: 10 }),
+      JSON.stringify({ userId: opacoExistente, evento: 'desconexion', ts: 20 })
+    )
+    await redis.sadd(`sala:${salaMixtaId}:poll:p1:votos:${dni}`, 'a')
+    await redis.sadd(`sala:${salaMixtaId}:poll:p1:votos:${opacoExistente}`, 'b')
+    await redis.sadd(`sala:${salaMixtaId}:poll:p1:aportes:${opacoExistente}`, 'x')
+    await redis.sadd(`sala:${salaMixtaId}:poll:p1:votantes`, dni, opacoExistente, opacoOtro)
+    await redis.set(`sala:${salaMixtaId}:go:activa:${dni}`, 'p_vieja')
+    await redis.set(`sala:${salaMixtaId}:go:activa:${opacoExistente}`, 'p_nueva')
+    await redis.hset(`sala:${salaMixtaId}:go:stats:${dni}`, { jugadas: '3', ganadas: '2' })
+    await redis.hset(`sala:${salaMixtaId}:go:stats:${opacoExistente}`, { jugadas: '4', ganadas: '1' })
+    await redis.set(
+      `sala:${salaMixtaId}:go:p_mixta`,
+      JSON.stringify({
+        ...partidaVieja,
+        id: 'p_mixta',
+        salaId: salaMixtaId,
+        negro: { userId: dni, nombre },
+        blanco: { userId: opacoOtro, nombre: otroJugador },
+        ganadorUserId: opacoExistente,
+      })
+    )
+
+    await correrMigraciones(redis, migraciones, { prefijo: prefijoMixta, exigirExclusividad: false })
+  })
+
+  afterAll(async () => {
+    await borrarSala(salaMixtaId)
+    await limpiarControl(prefijoMixta)
+  })
+
+  it('no re-randomiza ids que ya son valores en sala:<id>:ids', async () => {
+    expect(await redis.hgetall(`sala:${salaMixtaId}:ids`)).toEqual({
+      [dni]: opacoExistente,
+      [otroJugador]: opacoOtro,
     })
-    const stderr = await new Response(proceso.stderr).text()
-    expect(await proceso.exited).toBe(1)
-    expect(stderr).toContain('--confirmar')
-    expect(stderr).toContain('backup')
+  })
+
+  it('en estudiantes, colapsa el par mixto bajo el id opaco existente conservando la sesión nueva', async () => {
+    expect((await redis.hkeys(`sala:${salaMixtaId}:estudiantes`)).sort()).toEqual([opacoExistente, opacoOtro])
+    const guardado = JSON.parse((await redis.hget(`sala:${salaMixtaId}:estudiantes`, opacoExistente))!)
+    expect(guardado.userId).toBe(opacoExistente)
+    expect(guardado.nombre).toBe('Nombre Nuevo')
+  })
+
+  it('en asistencia, unifica eventos viejos y nuevos bajo el mismo id opaco', async () => {
+    const eventos = (await redis.lrange(`sala:${salaMixtaId}:asistencia`, 0, -1)).map((s) => JSON.parse(s))
+    expect(eventos).toEqual([
+      { userId: opacoExistente, evento: 'conexion', ts: 10, v: 0 },
+      { userId: opacoExistente, evento: 'desconexion', ts: 20, v: 0 },
+    ])
+  })
+
+  it('en encuestas, une los sets de clave vieja y nueva, conserva aportes ya opacos y deduplica votantes', async () => {
+    expect(await redis.exists(`sala:${salaMixtaId}:poll:p1:votos:${dni}`)).toBe(0)
+    expect((await redis.smembers(`sala:${salaMixtaId}:poll:p1:votos:${opacoExistente}`)).sort()).toEqual(['a', 'b'])
+    expect(await redis.smembers(`sala:${salaMixtaId}:poll:p1:aportes:${opacoExistente}`)).toEqual(['x'])
+    expect((await redis.smembers(`sala:${salaMixtaId}:poll:p1:votantes`)).sort()).toEqual([opacoExistente, opacoOtro])
+  })
+
+  it('en go:activa, conserva la partida activa nueva (opaca) y elimina la vieja', async () => {
+    expect(await redis.exists(`sala:${salaMixtaId}:go:activa:${dni}`)).toBe(0)
+    expect(await redis.get(`sala:${salaMixtaId}:go:activa:${opacoExistente}`)).toBe('p_nueva')
+  })
+
+  it('en go:stats, suma jugadas y ganadas de la clave vieja y la nueva y elimina la vieja', async () => {
+    expect(await redis.exists(`sala:${salaMixtaId}:go:stats:${dni}`)).toBe(0)
+    expect(await redis.hgetall(`sala:${salaMixtaId}:go:stats:${opacoExistente}`)).toEqual({
+      jugadas: '7',
+      ganadas: '3',
+    })
+  })
+
+  it('en partidas de Go, resuelve la identidad vieja y conserva intactos los ids ya opacos', async () => {
+    const partida = JSON.parse((await redis.get(`sala:${salaMixtaId}:go:p_mixta`))!)
+    expect(partida.negro.userId).toBe(opacoExistente)
+    expect(partida.blanco.userId).toBe(opacoOtro)
+    expect(partida.ganadorUserId).toBe(opacoExistente)
   })
 })
 
@@ -430,26 +541,32 @@ describe('correrMigraciones con ids-opacos ante claves malformadas', () => {
 
   afterAll(async () => {
     await borrarSala(salaRunnerId)
-    await redis.del(`${prefijoRunner}:aplicadas`, clavePendientes(prefijoRunner, 'ids-opacos'))
-    const { meta, datos, ttls } = clavesDeBackup(prefijoRunner, 'ids-opacos')
-    await redis.del(meta, datos, ttls)
+    await limpiarControl(prefijoRunner)
   })
 
-  it('completa la migración sin abortar el arranque y mueve las claves inválidas a pendientes', async () => {
+  it('completa la migración con TTL en pendientes y restaurarMigracion devuelve las claves originales', async () => {
     const silenciar = spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const corridas = await correrMigraciones(redis, migraciones, {
         prefijo: prefijoRunner,
         exigirExclusividad: false,
       })
-      expect(corridas).toEqual(['ids-opacos'])
+      expect(corridas).toEqual([MIGRACION_ID])
     } finally {
       silenciar.mockRestore()
     }
+    const clave = clavePendientes(prefijoRunner, MIGRACION_ID)
     expect(await redis.exists(`sala:${salaRunnerId}:migrado_ids`)).toBe(1)
-    const pendientes = Object.values(await redis.hgetall(clavePendientes(prefijoRunner, 'ids-opacos')))
+    expect(await redis.ttl(clave)).toBeGreaterThan(0)
+    const pendientes = Object.values(await redis.hgetall(clave))
       .map((s) => JSON.parse(s) as EntradaPendiente)
       .filter((e) => e.unidad === salaRunnerId)
     expect(pendientes).toHaveLength(2)
+
+    await restaurarMigracion(redis, MIGRACION_ID, { prefijo: prefijoRunner, exigirExclusividad: false })
+    expect(await redis.exists(`sala:${salaRunnerId}:migrado_ids`)).toBe(0)
+    expect(await redis.smembers(`sala:${salaRunnerId}:go:clave_set_vieja`)).toEqual(['fosil'])
+    expect(await redis.get(`sala:${salaRunnerId}:go:partida_rota`)).toBe('{json truncado')
+    expect(await redis.exists(clave)).toBe(0)
   })
 })

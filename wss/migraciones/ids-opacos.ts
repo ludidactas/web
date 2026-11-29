@@ -1,24 +1,20 @@
 /**
- * Migración: claves de redis con la identidad real como id → ids opacos por sala, sin cifrar.
+ * Migración `ids-opacos`: convierte claves de Redis que usan la identidad real como userId a ids
+ * opacos por sala (`sala:<id>:ids`).
  *
- *   bun run wss:migrar-ids --dry-run    # no escribe; informa cuántas salas, claves y pendientes detectaría
- *   bun run wss:migrar-ids --confirmar  # aplica la migración
- *
- * Usa el protocolo de dos fases de `wss/migraciones/runner.ts`: primero planifica en lectura qué
- * claves migrar y cuáles desviar a `migraciones:pendientes:ids-opacos` (documentos corruptos o tipos
- * inesperados de Redis), y luego aplica cada sala en un `MULTI` atómico junto con `sala:<id>:migrado_ids`.
- * Nunca imprime datos personales: solo ids de sala, conteos y el tipo de error.
+ * Implementa el protocolo de dos fases de `wss/migraciones/runner.ts`: planifica en lectura qué
+ * claves migrar y cuáles desviar a `migraciones:pendientes:ids-opacos` (documentos corruptos o
+ * tipos inesperados de Redis), para aplicar cada sala en un bloque `MULTI`/`EXEC` junto con
+ * `sala:<id>:migrado_ids`.
  */
-import { randomBytes } from 'crypto'
-import { clavePendientes } from '../migraciones/backup'
-import { aplicarPlan, armarPlan, nombreError, type Planificador } from '../migraciones/runner'
-import redis from '../redis'
+import { generarIdOpaco } from '../id-opaco'
 import { asistenciaDeClaseSchema, eventoAsistenciaSchema } from '../validators/asistencia'
 import { partidaSchema } from '../validators/go'
 import { WssEstudianteSessionSchema } from '../validators/session'
 import { versionado } from '../versionado'
+import type { Planificador } from './runner'
 
-const MIGRACION_ID = 'ids-opacos'
+export const MIGRACION_ID = 'ids-opacos'
 
 const estudianteCodec = versionado({ schema: WssEstudianteSessionSchema })
 const eventoCodec = versionado({ schema: eventoAsistenciaSchema })
@@ -38,15 +34,6 @@ const asistenciaDeClaseCodec = versionado({
   ],
 })
 
-export interface Resultado {
-  migradas: number
-  salteadas: number
-  conError: string[]
-  pendientes: number
-  salasConPendientes: string[]
-  claves: number
-}
-
 const escaparPatron = (s: string) => s.replace(/[\\*?[\]]/g, '\\$&')
 
 async function planificarSala(planificador: Planificador, salaId: string): Promise<void> {
@@ -57,20 +44,22 @@ async function planificarSala(planificador: Planificador, salaId: string): Promi
     // Sin `idOpaco`, que escribe en redis al resolver: los ids van en el MULTI de la sala.
     const idsExistentes = (await u.leerHash(k('ids'), 'ids')) ?? {}
     const ids = new Map(Object.entries(idsExistentes))
+    const idsOpacos = new Set(ids.values())
     const idsNuevos: string[] = []
     const resolver = (identidad: string) => {
-      let id = ids.get(identidad)
-      if (!id) {
-        id = randomBytes(8).toString('hex')
-        ids.set(identidad, id)
-        idsNuevos.push(identidad, id)
-      }
+      const existente = ids.get(identidad)
+      if (existente) return existente
+      if (idsOpacos.has(identidad)) return identidad
+      const id = generarIdOpaco()
+      ids.set(identidad, id)
+      idsOpacos.add(id)
+      idsNuevos.push(identidad, id)
       return id
     }
 
     const estudiantes = await u.leerHash(k('estudiantes'), 'estudiantes')
     if (estudiantes !== null) {
-      const planilla: string[] = []
+      const porId = new Map<string, { valor: string; yaOpaco: boolean }>()
       let omitidos = 0
       for (const [identidad, str] of Object.entries(estudiantes)) {
         const session = u.parsearElemento(str, (s) => estudianteCodec.parsear(s), {
@@ -83,8 +72,13 @@ async function planificarSala(planificador: Planificador, salaId: string): Promi
           continue
         }
         const id = resolver(identidad)
-        planilla.push(id, estudianteCodec.serializar({ ...session, userId: id }))
+        const yaOpaco = identidad === id
+        const previo = porId.get(id)
+        if (!previo || yaOpaco) {
+          porId.set(id, { valor: estudianteCodec.serializar({ ...session, userId: id }), yaOpaco })
+        }
       }
+      const planilla = [...porId.entries()].flatMap(([id, { valor }]) => [id, valor])
       if (planilla.length > 0 || omitidos > 0) u.reemplazar(k('estudiantes'), 'hset', planilla)
     }
 
@@ -125,27 +119,56 @@ async function planificarSala(planificador: Planificador, salaId: string): Promi
       if (pendientes.length > 0 || omitidos > 0) u.reemplazar(k('asistencia_pendiente'), 'rpush', pendientes)
     }
 
+    const clavesVotoPoll: { clave: string; pollId: string; tipo: string; usuario: string }[] = []
     for (const clave of await planificador.escanear(`${prefijo('poll:')}*`)) {
       const resto = clave.slice(k('poll:').length)
       const voto = resto.match(/^([^:]+):(votos|aportes):(.+)$/)
       if (voto) {
-        if (!(await u.asegurarTipo(clave, 'set', `poll:${voto[2]}`))) continue
-        u.renombrar(clave, k(`poll:${voto[1]}:${voto[2]}:${resolver(voto[3])}`))
+        if (await u.asegurarTipo(clave, 'set', `poll:${voto[2]}`)) {
+          clavesVotoPoll.push({ clave, pollId: voto[1], tipo: voto[2], usuario: voto[3] })
+        }
       } else if (/^[^:]+:votantes$/.test(resto) || /^[^:]+:opcion:[^:]+:votantes$/.test(resto)) {
         const votantes = await u.leerSet(clave, 'poll:votantes')
         if (votantes !== null) u.reemplazar(clave, 'sadd', votantes.map((miembro) => resolver(miembro)))
       }
     }
 
+    const gruposPoll = new Map<string, string[]>()
+    for (const { clave, pollId, tipo, usuario } of clavesVotoPoll) {
+      const destino = k(`poll:${pollId}:${tipo}:${resolver(usuario)}`)
+      const grupo = gruposPoll.get(destino) ?? []
+      grupo.push(clave)
+      gruposPoll.set(destino, grupo)
+    }
+    for (const [destino, origenes] of gruposPoll) {
+      if (origenes.length === 1) {
+        u.renombrar(origenes[0], destino)
+        continue
+      }
+      const miembros = new Set<string>()
+      for (const origen of origenes) {
+        for (const miembro of await planificador.redis.smembers(origen)) miembros.add(miembro)
+        if (origen !== destino) u.emitir(origen, 'del')
+      }
+      u.reemplazar(destino, 'sadd', [...miembros])
+    }
+
     const goIndexEsSet = await u.asegurarTipo(k('go'), 'set', 'go:index')
+    const gruposActiva = new Map<string, string[]>()
+    const gruposStats = new Map<string, string[]>()
 
     for (const clave of await planificador.escanear(`${prefijo('go:')}*`)) {
       const resto = clave.slice(k('go:').length)
       const usuario = resto.match(/^(activa|stats):(.+)$/)
       if (usuario) {
-        const esperado = usuario[1] === 'activa' ? 'string' : 'hash'
-        if (!(await u.asegurarTipo(clave, esperado, `go:${usuario[1]}`))) continue
-        u.renombrar(clave, k(`go:${usuario[1]}:${resolver(usuario[2])}`))
+        const tipo = usuario[1] as 'activa' | 'stats'
+        const esperado = tipo === 'activa' ? 'string' : 'hash'
+        if (!(await u.asegurarTipo(clave, esperado, `go:${tipo}`))) continue
+        const destino = k(`go:${tipo}:${resolver(usuario[2])}`)
+        const mapa = tipo === 'activa' ? gruposActiva : gruposStats
+        const grupo = mapa.get(destino) ?? []
+        grupo.push(clave)
+        mapa.set(destino, grupo)
         continue
       }
 
@@ -171,6 +194,35 @@ async function planificarSala(planificador: Planificador, salaId: string): Promi
       )
     }
 
+    for (const [destino, origenes] of gruposActiva) {
+      if (origenes.length === 1) {
+        u.renombrar(origenes[0], destino)
+        continue
+      }
+      // Si coexisten la clave bajo identidad y la de id opaco, la de id opaco es más reciente.
+      const ganadora = origenes.includes(destino) ? destino : origenes[0]
+      for (const origen of origenes) {
+        if (origen !== ganadora) u.emitir(origen, 'del')
+      }
+      u.renombrar(ganadora, destino)
+    }
+
+    for (const [destino, origenes] of gruposStats) {
+      if (origenes.length === 1) {
+        u.renombrar(origenes[0], destino)
+        continue
+      }
+      const totales: Record<string, number> = {}
+      for (const origen of origenes) {
+        for (const [campo, valor] of Object.entries(await planificador.redis.hgetall(origen))) {
+          totales[campo] = (totales[campo] ?? 0) + (Number(valor) || 0)
+        }
+        if (origen !== destino) u.emitir(origen, 'del')
+      }
+      const pares = Object.entries(totales).flatMap(([campo, n]) => [campo, String(n)])
+      u.reemplazar(destino, 'hset', pares)
+    }
+
     if (idsNuevos.length > 0) u.emitir(k('ids'), 'hset', ...idsNuevos)
     u.emitir(k('ultima_actividad'), 'set', String(planificador.ahora), 'NX')
     u.emitir(k('migrado_ids'), 'set', String(planificador.ahora))
@@ -183,115 +235,4 @@ export async function planificarIds(planificador: Planificador): Promise<void> {
     if ((await planificador.redis.exists(`sala:${salaId}:migrado_ids`)) === 1) continue
     await planificarSala(planificador, salaId)
   }
-}
-
-export async function migrarIds({
-  dryRun,
-  ahora = Date.now(),
-  prefijo = 'migraciones',
-}: {
-  dryRun: boolean
-  ahora?: number
-  prefijo?: string
-}): Promise<Resultado> {
-  const ids = await redis.hkeys('salas')
-  let salteadas = 0
-  const aPlanificar: string[] = []
-  for (const salaId of ids) {
-    if ((await redis.exists(`sala:${salaId}:migrado_ids`)) === 1) {
-      salteadas++
-    } else {
-      aPlanificar.push(salaId)
-    }
-  }
-
-  const resultado: Resultado = {
-    migradas: 0,
-    salteadas,
-    conError: [],
-    pendientes: 0,
-    salasConPendientes: [],
-    claves: 0,
-  }
-
-  const plan = await armarPlan(
-    redis,
-    async (p) => {
-      for (const salaId of aPlanificar) {
-        try {
-          await planificarSala(p, salaId)
-        } catch (err) {
-          resultado.conError.push(salaId)
-          console.error(`   ❌ ${salaId}: ${nombreError(err)}`)
-        }
-      }
-    },
-    { ahora }
-  )
-
-  const destinoPendientes = clavePendientes(prefijo, MIGRACION_ID)
-  if (dryRun) {
-    for (const u of plan.unidades) {
-      resultado.migradas++
-      resultado.claves += u.claves.size
-      if (u.pendientes.length > 0) {
-        resultado.pendientes += u.pendientes.length
-        resultado.salasConPendientes.push(u.etiqueta)
-        const causas = u.pendientes.map((p) => `${p.origen}:${p.motivo}`).join(', ')
-        console.warn(`   ⚠️ ${u.etiqueta}: ${u.pendientes.length} entrada(s) irían a ${destinoPendientes} (${causas})`)
-      }
-    }
-    return resultado
-  }
-
-  for (const u of plan.unidades) {
-    try {
-      await aplicarPlan(redis, MIGRACION_ID, { unidades: [u], pendientes: u.pendientes }, { prefijo })
-      resultado.migradas++
-      resultado.claves += u.claves.size
-      if (u.pendientes.length > 0) {
-        resultado.pendientes += u.pendientes.length
-        resultado.salasConPendientes.push(u.etiqueta)
-      }
-    } catch (err) {
-      resultado.conError.push(u.etiqueta)
-      console.error(`   ❌ ${u.etiqueta}: ${nombreError(err)}`)
-    }
-  }
-
-  return resultado
-}
-
-async function main() {
-  const dryRun = process.argv.includes('--dry-run')
-  if (!dryRun && !process.argv.includes('--confirmar')) {
-    console.error(
-      '❌ Falta --confirmar. Antes de migrar: hacer el backup de redis y detener el WSS. Para ver qué cambiaría, usar --dry-run.'
-    )
-    process.exit(1)
-  }
-
-  console.log(`🔧 Migrando los ids de las salas${dryRun ? ' (dry-run)' : ''}...`)
-  const r = await migrarIds({ dryRun })
-
-  if (dryRun) {
-    console.log(
-      `✅ Dry-run: se convertirían ${r.migradas} sala(s) y ${r.claves} clave(s); ${r.salteadas} ya migrada(s), ${r.pendientes} pendiente(s), ${r.conError.length} con error.`
-    )
-  } else {
-    console.log(
-      `✅ Listo. ${r.migradas} sala(s) migrada(s), ${r.salteadas} ya migrada(s), ${r.pendientes} en migraciones:pendientes:${MIGRACION_ID}, ${r.conError.length} con error.`
-    )
-  }
-  if (r.conError.length > 0) console.error(`❌ Salas con error: ${r.conError.join(', ')}`)
-
-  await redis.quit()
-  process.exit(r.conError.length > 0 ? 1 : 0)
-}
-
-if (import.meta.main) {
-  main().catch((err) => {
-    console.error('❌ Falló la migración:', nombreError(err))
-    process.exit(1)
-  })
 }

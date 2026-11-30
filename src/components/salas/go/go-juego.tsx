@@ -1,7 +1,10 @@
 'use client'
 
 import { Boton } from '@/components/custom/ld-boton-svg'
+import { ContenidoCargando } from '@/components/custom/contenido-cargando'
 import { LdSvg } from '@/components/custom/ld-svg'
+import getInitials, { getRandomColor } from '@/lib/avatarname'
+import { ldVerde, ldVerdeClaro, ldVerdeOscuro, ldVioletaClaro, ldVioletaOscuro, sobreBlanco } from '@/lib/colores-ld'
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { imagenPartida, ImagenPersonal } from '@/lib/go/imagen-partida'
 import { infoExport, nombreImagenPartida, TEXTO_MOTIVO_FIN } from '@/lib/go/info-export'
@@ -37,7 +40,7 @@ import { useSonidoJugada } from './use-sonido-jugada'
 /** Comandos de Go de una conexión (estudiante o profe): ambas comparten exactamente esta forma, ver
  * `estudiante-go-handlers.ts` / `profe-go-handlers.ts` del lado cliente. */
 export type AccionesGo = {
-  pedirContrincantes: () => void
+  pedirContrincantes: () => Promise<void>
   invitar: (contrincanteId: string, opciones?: { tamaño?: TamañoTablero; modo?: ModoPartida }) => Promise<Partida>
   aceptar: (partidaId: string) => Promise<Partida>
   rechazar: (partidaId: string) => Promise<void>
@@ -139,6 +142,18 @@ export default function GoJuego({ userId, acciones }: { userId: string; acciones
   )
 }
 
+/** Ejecuta acciones asincrónicas recordando cuál (por `clave`) está pendiente; los errores van a un toast. */
+function useAccionPendiente() {
+  const [pendiente, setPendiente] = useState<string | null>(null)
+  const ejecutar = (clave: string, accion: () => Promise<unknown>) => {
+    setPendiente(clave)
+    accion()
+      .catch((e) => toast.error(e.message))
+      .finally(() => setPendiente(null))
+  }
+  return { pendiente, ejecutar }
+}
+
 function InvitacionesEntrantes({
   invitaciones,
   aceptar,
@@ -148,6 +163,7 @@ function InvitacionesEntrantes({
   aceptar: (id: string) => Promise<unknown>
   rechazar: (id: string) => Promise<unknown>
 }) {
+  const { pendiente, ejecutar } = useAccionPendiente()
   return (
     <div className="flex flex-col gap-2 items-center w-full">
       <h2 className="text-lg font-bold">¡Te invitaron a jugar Go!</h2>
@@ -160,15 +176,17 @@ function InvitacionesEntrantes({
           <div className="flex gap-2">
             <button
               className="bg-emerald-500 text-white px-4 py-2 rounded"
-              onClick={() => aceptar(i.id).catch((e) => toast.error(e.message))}
+              disabled={pendiente !== null}
+              onClick={() => ejecutar(`aceptar:${i.id}`, () => aceptar(i.id))}
             >
-              Aceptar
+              <ContenidoCargando cargando={pendiente === `aceptar:${i.id}`}>Aceptar</ContenidoCargando>
             </button>
             <button
               className="bg-slate-200 px-4 py-2 rounded"
-              onClick={() => rechazar(i.id).catch((e) => toast.error(e.message))}
+              disabled={pendiente !== null}
+              onClick={() => ejecutar(`rechazar:${i.id}`, () => rechazar(i.id))}
             >
-              Rechazar
+              <ContenidoCargando cargando={pendiente === `rechazar:${i.id}`}>Rechazar</ContenidoCargando>
             </button>
           </div>
         </div>
@@ -190,7 +208,7 @@ function BuscarContrincante({
 }: {
   contrincantes: ReturnType<typeof storeGo.getState>['contrincantes']
   invitacionesEntrantes: ReturnType<typeof storeGo.getState>['invitaciones']
-  onRefrescar: () => void
+  onRefrescar: () => Promise<unknown>
   onInvitar: (contrincanteId: string, opciones: { tamaño: TamañoTablero; modo: ModoPartida }) => Promise<unknown>
   onObservar: (partidaId: string) => Promise<unknown>
   onAceptar: (partidaId: string) => Promise<unknown>
@@ -200,11 +218,12 @@ function BuscarContrincante({
   onVolverAPartida: () => void
 }) {
   const [tamaño, setTamaño] = useState<TamañoTablero>(9)
+  const { pendiente, ejecutar } = useAccionPendiente()
 
   return (
-    <div className="flex flex-col gap-6 items-center max-w-md mx-auto w-full">
-      <div className="flex flex-col gap-4 items-center w-full">
-        <h2 className="text-xl text-center font-bold">Elegí un contrincante y un tamaño de tablero</h2>
+    <div className="flex flex-col gap-6 items-center max-w-2xl mx-auto w-full">
+      <section className="flex flex-col gap-6 w-full rounded-3xl bg-ld-violeta-oscuro/5 p-5 sm:p-8">
+        <h2 className="text-2xl sm:text-3xl text-center font-bold text-ld-violeta-oscuro">Nueva Partida</h2>
 
         {partidaEnPausa && (
           <div className="flex items-center justify-between gap-3 bg-indigo-50 border border-indigo-200 rounded-xl p-3 w-full text-sm">
@@ -215,97 +234,154 @@ function BuscarContrincante({
           </div>
         )}
 
-        <div className="flex gap-2 text-sm">
-          {TAMAÑOS_TABLERO.map((t) => (
-            <button key={t} onClick={() => setTamaño(t)}>
-              <Boton
-                color={tamaño === t ? '#6366f1' : '#ccb2ff'}
-                shadowColor={tamaño === t ? '#4338ca' : '#6b34a4'}
-                classNames={{ root: 'flex items-center justify-center w-20 h-12 hover:scale-105 transition-transform' }}
-              >
-                <span className={cn('text-md font-bold', tamaño === t ? 'text-white' : 'text-black')}>
-                  {t}x{t}
-                </span>
-              </Boton>
-            </button>
-          ))}
+        <div className="flex flex-col gap-4">
+          <h3 className="font-bold">1. Elegí el tamaño del tablero</h3>
+          <div className="flex gap-4 text-sm justify-center sm:justify-start sm:pl-6">
+            {TAMAÑOS_TABLERO.map((t) => (
+              <button key={t} onClick={() => setTamaño(t)}>
+                <Boton
+                  color={tamaño === t ? ldVioletaClaro : sobreBlanco(ldVioletaClaro, 0.2)}
+                  shadowColor={tamaño === t ? ldVioletaOscuro : sobreBlanco(ldVioletaClaro, 0.4)}
+                  classNames={{
+                    root: cn(
+                      'flex items-center justify-center w-24 h-14 transition-transform',
+                      tamaño === t ? 'scale-[1.15]' : 'hover:scale-105'
+                    ),
+                  }}
+                >
+                  <span className={cn('text-md font-bold', tamaño === t ? 'text-white' : 'text-ld-violeta')}>
+                    {t}x{t}
+                  </span>
+                </Boton>
+              </button>
+            ))}
+          </div>
         </div>
 
-        {contrincantes.length === 0 && (
-          <p className="text-slate-500 text-sm text-center">
-            No hay compañeros conectados todavía.
-            <br />
-            <button className="underline mt-2" onClick={onRefrescar}>
-              Refrescar
-            </button>
-          </p>
-        )}
+        <div className="flex flex-col gap-4">
+          <h3 className="font-bold">2. Elegí un contrincante</h3>
 
-        <ul className="flex flex-col gap-2 w-full">
-          {contrincantes.map((c) => {
-            const esMiContrincantePausado = c.partidaId != null && c.partidaId === partidaEnPausa?.id
-            const invitacionDe = invitacionesEntrantes.find((i) => i.id === c.partidaId)
-            return (
-              <li key={c.userId} className="flex items-center justify-between bg-white rounded-xl p-3 border">
-                <span>{c.nombre}</span>
-                {c.enPartida ? (
-                  <div className="flex flex-col items-end gap-1">
-                    <span className="text-xs text-slate-400">
-                      {invitacionDe
-                        ? 'Te invitó a jugar'
-                        : esMiContrincantePausado
-                        ? 'Es tu contrincante'
-                        : 'En una partida'}
-                    </span>
-                    {invitacionDe ? (
-                      <div className="flex gap-1">
-                        <button
-                          className="bg-emerald-500 text-white px-3 py-1 rounded text-xs"
-                          onClick={() => onAceptar(invitacionDe.id).catch((e) => toast.error(e.message))}
-                        >
-                          Aceptar
-                        </button>
-                        <button
-                          className="bg-slate-200 px-3 py-1 rounded text-xs"
-                          onClick={() => onRechazar(invitacionDe.id).catch((e) => toast.error(e.message))}
-                        >
-                          Rechazar
-                        </button>
-                      </div>
-                    ) : esMiContrincantePausado ? (
-                      <button className="bg-indigo-500 text-white px-3 py-1 rounded text-xs" onClick={onVolverAPartida}>
-                        Volver a la partida
-                      </button>
-                    ) : (
-                      c.partidaId && (
-                        <button
-                          className="bg-slate-200 px-3 py-1 rounded text-xs"
-                          onClick={() => onObservar(c.partidaId!).catch((e) => toast.error(e.message))}
-                        >
-                          Observar
-                        </button>
-                      )
-                    )}
-                  </div>
-                ) : (
-                  <ElegirModoInvitacion
-                    nombre={c.nombre}
-                    onElegir={(modo) => onInvitar(c.userId, { tamaño, modo }).catch((e) => toast.error(e.message))}
+          {contrincantes.length === 0 ? (
+            <p className="text-slate-500 text-sm text-center">
+              No hay compañeros conectados todavía.
+              <br />
+              <button
+                className="underline mt-2"
+                disabled={pendiente !== null}
+                onClick={() => ejecutar('refrescar', onRefrescar)}
+              >
+                <ContenidoCargando cargando={pendiente === 'refrescar'}>Refrescar</ContenidoCargando>
+              </button>
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-1 w-full sm:max-w-lg self-center rounded-2xl bg-white p-1.5">
+              {contrincantes.map((c) => {
+                const esMiContrincantePausado = c.partidaId != null && c.partidaId === partidaEnPausa?.id
+                const invitacionDe = invitacionesEntrantes.find((i) => i.id === c.partidaId)
+                return (
+                  <li
+                    key={c.userId}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-ld-verde/10"
                   >
-                    <button
-                      className="bg-indigo-500 text-white px-3 py-1.5 rounded text-sm disabled:opacity-40"
-                      disabled={!!partidaEnPausa}
-                      title={partidaEnPausa ? 'Volvé a tu partida antes de invitar a alguien más' : undefined}
-                    >
-                      Invitar
-                    </button>
-                  </ElegirModoInvitacion>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      </div>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white text-sm font-bold"
+                        style={{ backgroundColor: getRandomColor(c.nombre || 'Anonimo') }}
+                      >
+                        {getInitials(c.nombre || 'Anonimo')}
+                      </div>
+                      <span className="text-lg truncate">{c.nombre}</span>
+                    </div>
+                    {c.enPartida ? (
+                      invitacionDe ? (
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="text-xs text-slate-500">Te invitó a jugar</span>
+                          <div className="flex gap-2">
+                            <button
+                              className="border-2 border-emerald-500 text-emerald-600 px-3 py-1 rounded-md text-sm hover:bg-emerald-50"
+                              disabled={pendiente !== null}
+                              onClick={() => ejecutar(`aceptar:${invitacionDe.id}`, () => onAceptar(invitacionDe.id))}
+                            >
+                              <ContenidoCargando cargando={pendiente === `aceptar:${invitacionDe.id}`}>
+                                Aceptar
+                              </ContenidoCargando>
+                            </button>
+                            <button
+                              className="border-2 border-slate-300 bg-slate-100 px-3 py-1 rounded-md text-sm hover:bg-slate-200"
+                              disabled={pendiente !== null}
+                              onClick={() => ejecutar(`rechazar:${invitacionDe.id}`, () => onRechazar(invitacionDe.id))}
+                            >
+                              <ContenidoCargando cargando={pendiente === `rechazar:${invitacionDe.id}`}>
+                                Rechazar
+                              </ContenidoCargando>
+                            </button>
+                          </div>
+                        </div>
+                      ) : esMiContrincantePausado ? (
+                        <button
+                          className="border-2 border-indigo-500 text-indigo-600 px-3 py-1.5 rounded-md text-sm hover:bg-indigo-50 shrink-0"
+                          onClick={onVolverAPartida}
+                        >
+                          Volver a la partida
+                        </button>
+                      ) : (
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span className="border-2 border-slate-300 bg-slate-100 px-3 py-1 rounded-md text-xs sm:text-sm w-28 sm:w-auto sm:whitespace-nowrap text-center">
+                            Ya está en una partida
+                          </span>
+                          {c.partidaId && (
+                            <button
+                              className="text-xs text-slate-500 underline"
+                              disabled={pendiente !== null}
+                              onClick={() => ejecutar(`observar:${c.partidaId}`, () => onObservar(c.partidaId!))}
+                            >
+                              <ContenidoCargando cargando={pendiente === `observar:${c.partidaId}`}>
+                                Observar
+                              </ContenidoCargando>
+                            </button>
+                          )}
+                        </div>
+                      )
+                    ) : (
+                      <ElegirModoInvitacion
+                        nombre={c.nombre}
+                        onElegir={(modo) =>
+                          ejecutar(`invitar:${c.userId}`, () => onInvitar(c.userId, { tamaño, modo }))
+                        }
+                      >
+                        <button
+                          className="shrink-0 disabled:cursor-not-allowed"
+                          disabled={!!partidaEnPausa || pendiente !== null}
+                          title={partidaEnPausa ? 'Volvé a tu partida antes de invitar a alguien más' : undefined}
+                        >
+                          <Boton
+                            color={ldVerde}
+                            shadowColor={ldVerdeOscuro}
+                            highlightColor={ldVerdeClaro}
+                            disabled={!!partidaEnPausa}
+                            classNames={{
+                              root: cn(
+                                'flex items-center justify-center w-24 sm:w-36 h-11 transition-transform',
+                                !partidaEnPausa && 'hover:scale-105'
+                              ),
+                            }}
+                          >
+                            <span className="text-sm font-bold text-white">
+                              <ContenidoCargando cargando={pendiente === `invitar:${c.userId}`}>
+                                Invitar
+                              </ContenidoCargando>
+                            </span>
+                          </Boton>
+                        </button>
+                      </ElegirModoInvitacion>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
 
       {invitacionesEntrantes.length > 0 && (
         <InvitacionesEntrantes invitaciones={invitacionesEntrantes} aceptar={onAceptar} rechazar={onRechazar} />

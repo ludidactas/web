@@ -1,8 +1,9 @@
 'use client'
 
+import { LdSvg } from '@/components/custom/ld-svg'
 import { BotonesImagen } from '@/components/salas/go/botones-imagen'
 import { ElegirModoInvitacion } from '@/components/salas/go/elegir-modo-invitacion'
-import { LlamadaDojo, LlamadaSalaOnline } from '@/components/salas/go/llamadas-go'
+import { OtrasFormasDeJugar } from '@/components/salas/go/llamadas-go'
 import { PartidaGo } from '@/components/salas/go/partida-go'
 import {
   Dialog,
@@ -29,8 +30,10 @@ import { BLANCO, NEGRO, type Color } from '@/lib/go/motor'
 import { sonarJugada } from '@/lib/go/sonido-jugada'
 import { PiedraIcono } from '@/lib/go/tablero-go-base'
 import { descargarBlob } from '@/lib/imagen-compartible'
+import { oscilar } from '@/lib/animaciones'
 import { cn } from '@/lib/utils'
 import { TAMAÑOS_TABLERO, type ModoPartida, type TamañoTablero } from '@/wss/validators/go'
+import TableroIlustracion from '@/svg/dist/ilustraciones/tablero.svg'
 import { Icon } from '@iconify/react/dist/iconify.js'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Toaster, toast } from 'sonner'
@@ -40,6 +43,7 @@ const PANTALLA_VERTICAL_ANGOSTA = '(max-width: 767px) and (orientation: portrait
 /** Distancia máxima (px) a la que el scroll se recoloca solo sobre el centro del área de juego. Es chica a
  * propósito: más lejos el scroll queda libre, por ejemplo para dejar a la vista el header del sitio. */
 const RADIO_GRAVEDAD_PX = 30
+const OSCILAR_TABLERO = oscilar(['tablero'], 2, 1, 0)
 const ESPERA_GRAVEDAD_MS = 150
 
 const NOMBRE = { [NEGRO]: 'Negro', [BLANCO]: 'Blanco' } as const
@@ -105,6 +109,16 @@ export default function ContenidoTablero() {
   const [pendiente, setPendiente] = useState<Punto | null>(null)
 
   const areaJuego = useRef<HTMLDivElement>(null)
+
+  // En celular vertical la ilustración del encabezado va quieta.
+  const [verticalAngosta, setVerticalAngosta] = useState(false)
+  useEffect(() => {
+    const consulta = window.matchMedia(PANTALLA_VERTICAL_ANGOSTA)
+    const actualizar = () => setVerticalAngosta(consulta.matches)
+    actualizar()
+    consulta.addEventListener('change', actualizar)
+    return () => consulta.removeEventListener('change', actualizar)
+  }, [])
   // En celular vertical, al cargar el área de juego se centra en pantalla (el header y el pie quedan fuera).
   useEffect(() => {
     if (hidratado && window.matchMedia(PANTALLA_VERTICAL_ANGOSTA).matches)
@@ -261,103 +275,127 @@ export default function ContenidoTablero() {
   )
 
   return (
-    <div className="flex flex-col items-center w-full max-w-xl px-4 pt-16 max-md:portrait:pt-4 pb-32 max-md:portrait:pb-8 gap-6">
-      <Toaster position="top-center" richColors />
-      <h1 className="text-3xl md:text-5xl text-ld-violeta-oscuro text-center max-md:portrait:hidden">Tablero de Go</h1>
+    <>
+      <div className="flex flex-col items-center w-full max-w-5xl px-4 pt-16 max-md:portrait:pt-4 gap-6">
+        <Toaster position="top-center" richColors />
+        {/* Este bloque no se oculta con display:none: con el svg oculto, `oscilar` lee un bbox en 0 y lo desarma. */}
+        <div className="flex flex-row gap-2 lg:gap-6 items-center justify-center">
+          <LdSvg
+            // Remontar al cambiar de modo devuelve el tablero a su lugar si quedó a mitad de una oscilación.
+            key={verticalAngosta ? 'quieta' : 'animada'}
+            className="w-24 sm:w-28 md:w-52 lg:w-64"
+            SvgComponent={TableroIlustracion}
+            ids={['tablero'] as const}
+            animation={verticalAngosta ? undefined : OSCILAR_TABLERO}
+          />
+          <h1 className="text-2xl sm:text-3xl md:text-6xl lg:text-8xl text-black text-center whitespace-nowrap">
+            Tablero de Go
+          </h1>
+        </div>
+        <p className="text-center max-w-3xl lg:text-xl">
+          Este tablero está pensado para que dos personas compartan el mismo dispositivo para jugar una partida. En
+          vista de escritorio, se juega por turnos. Desde tu celular los jugadores tienen cada uno su panel de acciones
+          en cada extremo del dispositivo.
+        </p>
+        <p className="text-center font-bold text-xl md:mb-6 lg:text-2xl">¡Pruébalo ahora!</p>
 
-      <div
-        ref={areaJuego}
-        className={cn(
-          'flex flex-col items-center gap-4 w-full max-md:portrait:min-h-lvh max-md:portrait:justify-center max-md:portrait:gap-8 max-md:portrait:py-4',
-          !hidratado && 'invisible'
-        )}
-      >
-        <PanelJugador
-          color={BLANCO}
-          partida={partida}
-          pendiente={pendiente}
-          aplicar={aplicar}
-          compartir={compartirImagen}
-          className="rotate-180"
-        />
+        <div
+          ref={areaJuego}
+          className={cn(
+            'flex flex-col bg-slate-500/5 p-6 md:px-10 items-center gap-4 w-full max-w-xl max-md:portrait:min-h-lvh max-md:portrait:justify-center max-md:portrait:gap-8 max-md:portrait:py-4',
+            !hidratado && 'invisible'
+          )}
+        >
+          <PanelJugador
+            color={BLANCO}
+            partida={partida}
+            pendiente={pendiente}
+            aplicar={aplicar}
+            compartir={compartirImagen}
+            className="rotate-180"
+          />
 
-        <div className="relative flex justify-center w-full">
-          <div className="flex flex-col items-center gap-4 flex-1 min-w-0 max-md:portrait:px-9">
-            <div className="max-md:portrait:hidden w-full flex flex-col items-center gap-4">
-              <Estado partida={partida} />
-              {partida.fase === 'jugando' && partida.historial.length === 0 && (
-                <p className="text-sm text-slate-500 text-center">
-                  {partida.modo === 'atari'
-                    ? 'Atari Go: gana quien captura primero. Negro empieza.'
-                    : 'Tablero vacío: Negro empieza.'}{' '}
-                  Toquen una intersección y confirmen la jugada.
-                </p>
-              )}
-            </div>
+          <div className="relative flex justify-center w-full">
+            <div className="flex flex-col items-center gap-4 flex-1 min-w-0 max-md:portrait:px-9">
+              <div className="max-md:portrait:hidden w-full flex flex-col items-center gap-4">
+                <Estado partida={partida} />
+                {partida.fase === 'jugando' && partida.historial.length === 0 && (
+                  <p className="text-sm text-slate-500 text-center">
+                    {partida.modo === 'atari'
+                      ? 'Atari Go: gana quien captura primero. Negro empieza.'
+                      : 'Tablero vacío: Negro empieza.'}{' '}
+                    Toquen una intersección y confirmen la jugada.
+                  </p>
+                )}
+              </div>
 
-            <div className="max-md:portrait:hidden w-full max-w-[min(90vw,560px)] flex items-center justify-between">
-              {controlesDeTablero}
-            </div>
+              <div className="max-md:portrait:hidden w-full max-w-[min(90vw,560px)] flex items-center justify-between">
+                {controlesDeTablero}
+              </div>
 
-            <PartidaGo
-              tablero={partida.tablero}
-              tamaño={partida.tamaño}
-              removidas={partida.removidas}
-              vivo={partida.vivo}
-              modoConteo={partida.fase === 'contando'}
-              miColor={partida.fase === 'jugando' ? partida.turno : undefined}
-              turno={partida.fase === 'jugando' ? partida.turno : undefined}
-              esMiTurno={partida.fase === 'jugando'}
-              ultimaJugada={partida.ultimaJugada}
-              pendiente={partida.fase === 'jugando' ? pendiente : null}
-              deshabilitado={partida.fase === 'terminada'}
-              onJugar={(fila, columna) => {
-                if (partida.fase === 'contando') return aplicar((p) => marcarMuertaLocal(p, fila, columna))
-                // Tocar la intersección ya elegida la cancela; tocar otra reemplaza la selección.
-                setPendiente((actual) =>
-                  actual?.fila === fila && actual.columna === columna ? null : { fila, columna }
-                )
-              }}
-            />
+              <PartidaGo
+                tablero={partida.tablero}
+                tamaño={partida.tamaño}
+                removidas={partida.removidas}
+                vivo={partida.vivo}
+                modoConteo={partida.fase === 'contando'}
+                miColor={partida.fase === 'jugando' ? partida.turno : undefined}
+                turno={partida.fase === 'jugando' ? partida.turno : undefined}
+                esMiTurno={partida.fase === 'jugando'}
+                ultimaJugada={partida.ultimaJugada}
+                pendiente={partida.fase === 'jugando' ? pendiente : null}
+                deshabilitado={partida.fase === 'terminada'}
+                onJugar={(fila, columna) => {
+                  if (partida.fase === 'contando') return aplicar((p) => marcarMuertaLocal(p, fila, columna))
+                  // Tocar la intersección ya elegida la cancela; tocar otra reemplaza la selección.
+                  setPendiente((actual) =>
+                    actual?.fila === fila && actual.columna === columna ? null : { fila, columna }
+                  )
+                }}
+              />
 
-            <div className="max-md:portrait:hidden flex flex-col items-center gap-4">
-              <Marcador partida={partida} puntaje={puntaje} />
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <Acciones
-                  color={null}
-                  partida={partida}
-                  pendiente={pendiente}
-                  aplicar={aplicar}
-                  compartir={compartirImagen}
-                />
+              <div className="max-md:portrait:hidden flex flex-col items-center gap-4">
+                <Marcador partida={partida} puntaje={puntaje} />
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <Acciones
+                    color={null}
+                    partida={partida}
+                    pendiente={pendiente}
+                    aplicar={aplicar}
+                    compartir={compartirImagen}
+                  />
+                </div>
               </div>
             </div>
+
+            {/* Franjas superpuestas a los costados del tablero: toman su altura sin agrandarla con su texto. */}
+            <div className="hidden max-md:portrait:flex absolute inset-y-0 left-0 w-8 overflow-hidden whitespace-nowrap [writing-mode:vertical-rl] items-center justify-between gap-1 py-1 text-sm">
+              {controlesDeTablero}
+            </div>
+            <div className="hidden max-md:portrait:flex absolute inset-y-0 right-0 w-9 overflow-hidden whitespace-nowrap [writing-mode:vertical-rl] items-center justify-between gap-1 py-1 text-sm">
+              <Estado partida={partida} compacto />
+              <Marcador partida={partida} puntaje={puntaje} compacto />
+            </div>
           </div>
 
-          {/* Franjas superpuestas a los costados del tablero: toman su altura sin agrandarla con su texto. */}
-          <div className="hidden max-md:portrait:flex absolute inset-y-0 left-0 w-8 overflow-hidden whitespace-nowrap [writing-mode:vertical-rl] items-center justify-between gap-1 py-1 text-sm">
-            {controlesDeTablero}
-          </div>
-          <div className="hidden max-md:portrait:flex absolute inset-y-0 right-0 w-9 overflow-hidden whitespace-nowrap [writing-mode:vertical-rl] items-center justify-between gap-1 py-1 text-sm">
-            <Estado partida={partida} compacto />
-            <Marcador partida={partida} puntaje={puntaje} compacto />
-          </div>
+          <PanelJugador
+            color={NEGRO}
+            partida={partida}
+            pendiente={pendiente}
+            aplicar={aplicar}
+            compartir={compartirImagen}
+          />
         </div>
 
-        <PanelJugador
-          color={NEGRO}
-          partida={partida}
-          pendiente={pendiente}
-          aplicar={aplicar}
-          compartir={compartirImagen}
-        />
       </div>
-
-      {/* Debajo del área de juego: en celular vertical, ésta mide una pantalla, así que la llamada queda fuera de vista
-          con el tablero centrado y se llega a ella scrolleando. */}
-      <LlamadaDojo className="mt-10 max-md:portrait:mt-0" />
-      <LlamadaSalaOnline className="mt-2 max-md:portrait:mt-0" />
-    </div>
+      {/* Debajo del área de juego: en celular vertical, ésta mide una pantalla, así que la sección queda fuera de vista
+          con el tablero centrado y se llega a ella scrolleando. Va fuera del contenedor angosto del tablero para que
+          las tarjetas tengan el mismo ancho que en las salas. */}
+      <OtrasFormasDeJugar
+        opciones={['dojo', 'salas']}
+        className="max-w-5xl px-4 mt-16 max-md:portrait:mt-6 pb-32 max-md:portrait:pb-8"
+      />
+    </>
   )
 }
 

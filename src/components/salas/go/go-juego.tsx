@@ -24,7 +24,7 @@ import { BotonesImagen } from './botones-imagen'
 import { ElegirModoInvitacion } from './elegir-modo-invitacion'
 import { PartidaGo } from './partida-go'
 import { HudPartida } from './hud-partida'
-import { LlamadaDojo, LlamadaTablero } from './llamadas-go'
+import { OtrasFormasDeJugar } from './llamadas-go'
 import { useSonidoJugada } from './use-sonido-jugada'
 
 /**
@@ -134,12 +134,7 @@ export default function GoJuego({ userId, acciones }: { userId: string; acciones
   return (
     <>
       {pantalla()}
-      {mostrarLlamadas && (
-        <div className="flex flex-col gap-10 items-center max-w-md mx-auto w-full mt-10">
-          <LlamadaDojo />
-          <LlamadaTablero />
-        </div>
-      )}
+      {mostrarLlamadas && <OtrasFormasDeJugar opciones={['dojo', 'tablero']} className="max-w-5xl mx-auto mt-10" />}
     </>
   )
 }

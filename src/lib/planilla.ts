@@ -23,7 +23,7 @@ export function armarTablaPlanilla(planilla: PlanillaCompleta, config: ConfigSal
   ]
 
   const filas = planilla.filas.map((fila) => ({
-    id: fila.dni || fila.email || fila.userId,
+    id: fila.dni || fila.email || fila.nombre || fila.userId,
     nombre: fila.asistio ? fila.nombre || 'Sin nombre' : '',
     nombreProvisto: fila.info?.nombre || '',
     asistio: fila.asistio ? 'Sí' : 'No',

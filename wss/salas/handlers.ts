@@ -14,6 +14,7 @@ import { Sala, Salas } from './app'
 import { registrarApertura, registrarSalidaDelProfe } from '../asistencia/seguimiento'
 import type { EstudianteDeSala, FilaPlanillaCompleta, PlanillaCompleta } from '../validators/salas'
 import { AccesoSala, MetodosLogin } from '../validators/auth'
+import { identidadRealEstudiante } from '../validators/session'
 import { claveDeIdentidad, prepararLista } from '../invitados/identidad'
 import { assertPuedeCrearSala } from '../suscripciones/planes'
 
@@ -88,7 +89,7 @@ async function armarPlanillaCompleta(sala: Sala, minutos?: number): Promise<Plan
       nombre: estudiante.nombre,
       dni: estudiante.dni,
       email: estudiante.email,
-      info: usaLista ? infoPorClave.get(clave(estudiante.userId)) : undefined,
+      info: usaLista ? infoPorClave.get(clave(identidadRealEstudiante(estudiante))) : undefined,
       asistio: true,
       respuestas,
     }
@@ -96,7 +97,7 @@ async function armarPlanillaCompleta(sala: Sala, minutos?: number): Promise<Plan
 
   // Quienes figuran en la lista y no están en la planilla: no asistieron (o no en la ventana pedida).
   if (usaLista) {
-    const presentes = new Set(estudiantes.map((estudiante) => clave(estudiante.userId)))
+    const presentes = new Set(estudiantes.map((estudiante) => clave(identidadRealEstudiante(estudiante))))
     for (const entrada of lista.lista) {
       if (presentes.has(clave(entrada))) continue
       filas.push({
@@ -297,16 +298,15 @@ export const handlersGestionSalasProfe = async (socket: SocketProfe) => {
  */
 async function avisarSiEsInvitado(socket: SocketEstudiante, sala: Sala, acceso: AccesoSala) {
   if (acceso === AccesoSala.Libre) return
-  const { userId } = socket.data.session
+  const identidad = identidadRealEstudiante(socket.data.session)
   const lista = sala.listaPermitidos()
-  if (await lista.incluye(userId))
-    socket.emit('sala:invitado', { info: await lista.infoDe(userId) })
+  if (await lista.incluye(identidad)) socket.emit('sala:invitado', { info: await lista.infoDe(identidad) })
 }
 
 /** Registra los comandos del estudiante y devuelve su init (registro en la planilla, aviso al profe). */
 export const handlersSalaEstudiante = async (socket: SocketEstudiante, idSala: string) => {
   // Rooms -- la última de estas tres es su 'personal room' para mensajes dirigidos a este cliente en particular (ej: kickeo, cambios que lo afectan, etc.)
-  // A esta altura el `userId` ya está resuelto dependiendo el metodo_login de la sala (nombre/DNI/email).
+  // A esta altura el `userId` ya es el id opaco por sala del método de login (nombre/DNI/email).
   socket.join([rooms.sala(idSala), rooms.estudiantes(idSala), rooms.usuario(idSala, socket.data.session.userId)])
 
   const user = socket.data.session.nombre

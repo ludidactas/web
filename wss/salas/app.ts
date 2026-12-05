@@ -2,13 +2,14 @@ import { randomUUID } from 'crypto'
 import { mergeDeep } from 'remeda'
 
 import { io } from '../io'
+import redis from '../redis'
 import { rooms } from '../rooms'
 import { SocketProfe } from '../middleware/roles'
 import { AccesoSala, RolSala } from '../validators/auth'
 import { claveDeIdentidad, ETIQUETA_IDENTIDAD } from '../invitados/identidad'
 import { ConfigActualizableParcial, configSala, ConfigSala, SalaData } from '../validators/salas'
 import { CONFIG_DEFAULTS } from '../validators/overlay'
-import { WssEstudianteSession, WssServerSession } from '../validators/session'
+import { identidadRealEstudiante, WssEstudianteSession, WssServerSession } from '../validators/session'
 import { ListaPermitidos } from '../invitados/app'
 
 import * as db from './db'
@@ -122,16 +123,16 @@ export namespace Salas {
       // Solo aplica cuando la sala admite únicamente a la lista
       if (sala.config.acceso !== AccesoSala.Lista) return
 
-      // El `userId` de cada estudiante es su identidad (nombre, DNI o email según el metodo_login), que se compara con la lista.
+      // Se compara la identidad real de cada estudiante (nombre, DNI o email según el metodo_login) con la lista.
       const lista = ListaPermitidos.para(salaId, metodoLogin)
       const permitidos = new Set((await lista.obtener()).map((entrada) => claveDeIdentidad(metodoLogin, entrada)))
 
-      // Seleccionamos los sockets de estudiantes cuyo userId no esté en la lista de permitidos.
+      // Seleccionamos los sockets de estudiantes cuya identidad real no esté en la lista de permitidos.
       const sockets = await io.in(rooms.estudiantes(salaId)).fetchSockets()
       const noPermitidos = sockets.filter(
         (s: RemoteSocketConSesion) =>
           s.data.session.rol === RolSala.Estudiante &&
-          !permitidos.has(claveDeIdentidad(metodoLogin, s.data.session.userId))
+          !permitidos.has(claveDeIdentidad(metodoLogin, identidadRealEstudiante(s.data.session)))
       )
 
       if (noPermitidos.length === 0) return
@@ -276,6 +277,8 @@ export namespace Salas {
     await db.guardarSala(salaData)
     await db.agregarSalaAProfe(email, id)
     await db.marcarActividad(id)
+    // La sala nace con ids por sala: esta marca es la que usa `migrar-ids` para saltearla.
+    await redis.set(`sala:${id}:migrado_ids`, String(Date.now()))
 
     console.log(`🏠 Sala ${id} creada para profe ${email}`)
     return await get(id)

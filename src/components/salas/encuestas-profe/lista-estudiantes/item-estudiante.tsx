@@ -24,9 +24,11 @@ export function ItemEstudiante({ estudiante: e, modo }: { estudiante: Estudiante
   const { contrincantes, partida: partidaPropia } = storeGo()
   const { info: infoInvitados } = storePermitidos()
   const { config } = storeConfig()
+
+  const identidad = e.dni ?? e.email ?? e.nombre ?? ''
   const nombreProvisto =
     config && config.acceso !== AccesoSala.Libre
-      ? buscarInfo(infoInvitados, config.metodo_login, e.userId)?.nombre
+      ? buscarInfo(infoInvitados, config.metodo_login, identidad)?.nombre
       : undefined
 
   return (

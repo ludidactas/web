@@ -5,6 +5,7 @@ import HeaderSala from '../../header-sala'
 import LdGo from '@/components/custom/ld-go'
 import { BtnAuth } from '@/components/ui/btn-auth'
 import { useLoginSalaEstudiante } from '@/wss-cli/providers/wss-estudiante-login-context'
+import { storeGo } from '@/wss-cli/stores/go-store'
 import GoEstudiante from './go-estudiante'
 import { BannerSalaEstudiante } from '../../banner-sala-estudiante'
 import { Icon } from '@iconify/react/dist/iconify.js'
@@ -18,7 +19,11 @@ import { Icon } from '@iconify/react/dist/iconify.js'
  * Esta página solo se monta una vez que ya está `ingresado`.
  */
 export default function GoEstudiantePage({ idSala }: { idSala: string }) {
-  const { nombre, userId, setIngresado } = useLoginSalaEstudiante({ idSala })
+  const { nombre, setIngresado } = useLoginSalaEstudiante({ idSala })
+
+  // El server devuelve por `go:identidad` el id opaco de esta sala; con eso comparamos "soy negro/blanco"
+  // contra `partida.negro/blanco.id` (el dni/nombre no viajan en los eventos de Go).
+  const miId = storeGo((s) => s.miId) ?? ''
 
   const btnLogoutAnonimo = (
     <BtnAuth
@@ -27,7 +32,7 @@ export default function GoEstudiantePage({ idSala }: { idSala: string }) {
         setIngresado(false)
       }}
     >
-     <Icon className='w-8 h-8' icon={"hugeicons:logout-01"}/>
+      <Icon className="w-8 h-8" icon={'hugeicons:logout-01'} />
     </BtnAuth>
   )
 
@@ -45,7 +50,7 @@ export default function GoEstudiantePage({ idSala }: { idSala: string }) {
             // aviso={<AvisoInvitado />}
           />
 
-          <GoEstudiante userId={userId} />
+          <GoEstudiante miId={miId} />
         </div>
       </div>
     </div>

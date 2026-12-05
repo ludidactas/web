@@ -3,7 +3,7 @@ import { isDefined } from 'remeda'
 import { Sala } from '../salas/app'
 import { AccesoSala, MetodosLogin } from '../validators/auth'
 import { ErrorSesion, TipoErrorSesion } from '../validators/errors'
-import { WssEstudianteSession } from '../validators/session'
+import { identidadRealEstudiante, WssEstudianteIdentidad } from '../validators/session'
 import { normalizarTexto } from '../utils'
 import { ETIQUETA_IDENTIDAD } from '../invitados/identidad'
 
@@ -61,30 +61,30 @@ const TIPO_ERROR_NO_PERMITIDO = {
 
 /**
  * Verifica una sesión de estudiante ya construida contra las políticas de la sala (acceso y, para
- * identidad `nombre`, nombre libre). El `metodo` de la sesión coincide con `config.metodo_login`
- * (lo inyectó el login), y el `userId` ya
- * está resuelto al campo de identidad del metodo_login.
+ * identidad `nombre`, nombre libre). El `metodo` de la sesión coincide con `config.metodo_login` (lo
+ * inyectó el login); la autorización va contra la identidad real (`identidadRealEstudiante`), no contra
+ * el `userId` (id opaco por sala).
  */
-export async function verificarYAutorizarAccesoEstudianteASala(session: WssEstudianteSession, sala: Sala) {
+export async function verificarYAutorizarAccesoEstudianteASala(session: WssEstudianteIdentidad, sala: Sala) {
   const config = await sala.config()
+  const identidad = identidadRealEstudiante(session)
 
   // En una sala `lista`, la identidad tiene que figurar en la lista.
-  if (config.acceso === AccesoSala.Lista && !(await sala.listaPermitidos().incluye(session.userId)))
+  if (config.acceso === AccesoSala.Lista && !(await sala.listaPermitidos().incluye(identidad)))
     throw new ErrorSesion(
       TIPO_ERROR_NO_PERMITIDO[session.metodo],
-      `El ${ETIQUETA_IDENTIDAD[session.metodo]} ${session.userId} no está en la lista de participantes permitidos.`
+      `El ${ETIQUETA_IDENTIDAD[session.metodo]} ${identidad} no está en la lista de participantes permitidos.`
     )
 
   // El nombre (identidad) no se puede reutilizar dentro de la misma sala si es el método login. Una fila
   // sin `clientId` (nombre liberado) la reclama quien ingrese primero.
   if (session.metodo === MetodosLogin.Nombre) {
-    const nombreNormalizado = normalizarTexto(session.userId)
+    const nombreNormalizado = normalizarTexto(identidad)
     if (nombreNormalizado === normalizarTexto(sala.profe.email))
-      throw new ErrorSesion(TipoErrorSesion.NombreEnUso, `El nombre "${session.userId}" ya está en uso en la sala.`)
+      throw new ErrorSesion(TipoErrorSesion.NombreEnUso, `El nombre "${identidad}" ya está en uso en la sala.`)
     const enUso = (await sala.listarEstudiantes()).some(
-      (s) => normalizarTexto(s.userId) === nombreNormalizado && !!s.clientId && s.clientId !== session.clientId
+      (s) => normalizarTexto(s.nombre) === nombreNormalizado && !!s.clientId && s.clientId !== session.clientId
     )
-    if (enUso)
-      throw new ErrorSesion(TipoErrorSesion.NombreEnUso, `El nombre "${session.userId}" ya está en uso en la sala.`)
+    if (enUso) throw new ErrorSesion(TipoErrorSesion.NombreEnUso, `El nombre "${identidad}" ya está en uso en la sala.`)
   }
 }

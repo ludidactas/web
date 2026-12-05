@@ -14,13 +14,13 @@ import { useConexionProfe } from '@/wss-cli/providers/wss-profe-context'
  * Acción del profe sobre un estudiante de una sala por nombre: libera su nombre para que otra persona o
  * dispositivo pueda reclamarlo. Pide confirmación y ofrece borrar también lo asociado al nombre.
  */
-export function LiberarNombre({ nombre }: { nombre: string }) {
+export function LiberarNombre({ userId, nombre }: { userId: string; nombre: string }) {
   const { liberarNombre } = useConexionProfe()
   const [abierto, setAbierto] = useState(false)
   const [borrarDatos, setBorrarDatos] = useState(false)
 
   const confirmar = () => {
-    liberarNombre(nombre, borrarDatos)
+    liberarNombre(userId, borrarDatos)
     setAbierto(false)
   }
 

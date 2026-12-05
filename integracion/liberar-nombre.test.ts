@@ -16,7 +16,7 @@ const idSala = `liberar-${crypto.randomUUID().split('-')[0]}`
 const salaFalsa = { id: idSala, broadcastPorRol: async () => {} } as unknown as Sala
 
 const estudiante = (nombre: string, clientId?: string) =>
-  WssEstudianteSessionSchema.parse({ rol: RolSala.Estudiante, idSala, metodo: MetodosLogin.Nombre, nombre, clientId })
+  WssEstudianteSessionSchema.parse({ rol: RolSala.Estudiante, idSala, metodo: MetodosLogin.Nombre, nombre, userId: nombre, clientId })
 
 afterEach(() => db.borrarSala(idSala))
 afterAll(() => redis.quit())

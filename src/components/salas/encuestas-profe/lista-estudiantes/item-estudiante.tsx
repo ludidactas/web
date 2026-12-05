@@ -59,7 +59,7 @@ export function ItemEstudiante({ estudiante: e, modo }: { estudiante: Estudiante
       </div>
 
       <div className="ml-auto flex items-center gap-2">
-        {config?.metodo_login === MetodosLogin.Nombre && <LiberarNombre nombre={e.userId} />}
+        {config?.metodo_login === MetodosLogin.Nombre && <LiberarNombre userId={e.userId} nombre={e.nombre} />}
 
         {modo === 'go' && e.conectado && (
           <Tooltip>

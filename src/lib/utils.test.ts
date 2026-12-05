@@ -1,7 +1,7 @@
 import { describe, expect, it, spyOn } from 'bun:test'
 import * as XLSX from 'xlsx'
 import type { ConfigSala, PlanillaCompleta } from '@/wss/validators/salas'
-import { MetodosLogin, RolSala } from '@/wss/validators/auth'
+import { AccesoSala, MetodosLogin } from '@/wss/validators/auth'
 import { CONFIG_DEFAULTS } from '@/wss/validators/overlay'
 import { exportarPlanillaCompleta } from './utils'
 
@@ -10,7 +10,7 @@ const configSalaPorNombre: ConfigSala = {
   nombre_profe: 'Profe',
   link: 'x',
   metodo_login: MetodosLogin.Nombre,
-  solo_invitados: false,
+  acceso: AccesoSala.Libre,
   overlay: CONFIG_DEFAULTS,
 }
 
@@ -18,12 +18,9 @@ const planilla: PlanillaCompleta = {
   preguntas: [],
   filas: [
     {
-      rol: RolSala.Estudiante,
-      idSala: 'sala',
-      metodo: MetodosLogin.Nombre,
       nombre: 'Ana',
       userId: 'hash-opaco-de-ana',
-      conectado: true,
+      asistio: true,
       respuestas: {},
     },
   ],

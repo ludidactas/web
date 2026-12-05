@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test'
 import { tableroVacio } from '@/lib/go/motor'
+import { afterAll, beforeAll, describe, expect, it, spyOn } from 'bun:test'
 import { migraciones } from '../wss/migraciones'
 import { clavePendientes, clavesDeBackup } from '../wss/migraciones/backup'
 import { MIGRACION_ID, planificarIds } from '../wss/migraciones/ids-opacos'
@@ -13,7 +13,7 @@ import {
 } from '../wss/migraciones/runner'
 import redis from '../wss/redis'
 import { borrarSala, eliminarSalaDeProfe } from '../wss/salas/db'
-import { MetodosLogin, RolSala } from '../wss/validators/auth'
+import { AccesoSala, MetodosLogin, RolSala } from '../wss/validators/auth'
 import { CONFIG_DEFAULTS } from '../wss/validators/overlay'
 import type { SalaData } from '../wss/validators/salas'
 
@@ -63,7 +63,7 @@ const salaDe = (id: string, metodo_login = MetodosLogin.DNI): SalaData => ({
     nombre_profe: nombreProfe,
     link: 'x',
     metodo_login,
-    solo_invitados: true,
+    acceso: AccesoSala.Lista,
     overlay: CONFIG_DEFAULTS,
   },
 })
@@ -403,7 +403,15 @@ describe('migración ids-opacos', () => {
       .filter((e) => e.unidad === salaRotaId)
     expect(guardadas).toHaveLength(7)
     expect(guardadas.map((e) => e.origen).sort()).toEqual(
-      ['asistencia', 'asistencia_pendiente', 'estudiantes', 'go:activa', 'go:partida', 'go:partida', 'poll:votantes'].sort()
+      [
+        'asistencia',
+        'asistencia_pendiente',
+        'estudiantes',
+        'go:activa',
+        'go:partida',
+        'go:partida',
+        'poll:votantes',
+      ].sort()
     )
     expect(guardadas.find((e) => e.origen === 'estudiantes')).toMatchObject({ campo: dni, valor: '{no es json' })
     for (const e of guardadas.filter((x) => x.origen.startsWith('go:') || x.origen.startsWith('poll:'))) {
@@ -634,7 +642,9 @@ describe('ids-opacos en sala con datos sanos, ya opacos y rotos conviviendo', ()
   })
 
   it('en asistencia_pendiente con ítems sanos y rotos, conserva migrada la clase sana y saca el ítem roto de la lista activa', async () => {
-    const lista = (await redis.lrange(`sala:${salaConvivenciaId}:asistencia_pendiente`, 0, -1)).map((s) => JSON.parse(s))
+    const lista = (await redis.lrange(`sala:${salaConvivenciaId}:asistencia_pendiente`, 0, -1)).map((s) =>
+      JSON.parse(s)
+    )
     expect(lista).toHaveLength(1)
     expect(lista[0].estudiantes).toEqual([{ userId: opacoExistente, identidad: dni, nombre, presente: true }])
   })
@@ -665,7 +675,9 @@ describe('ids-opacos en sala con datos sanos, ya opacos y rotos conviviendo', ()
 
   it('las claves sanas vecinas de encuestas y go:stats migran a id opaco pese a las claves corruptas de la misma sala', async () => {
     expect(await redis.exists(`sala:${salaConvivenciaId}:poll:p1:votantes`)).toBe(0)
-    expect((await redis.smembers(`sala:${salaConvivenciaId}:poll:p2:votantes`)).sort()).toEqual([opacoExistente, idTres].sort())
+    expect((await redis.smembers(`sala:${salaConvivenciaId}:poll:p2:votantes`)).sort()).toEqual(
+      [opacoExistente, idTres].sort()
+    )
     expect(await redis.exists(`sala:${salaConvivenciaId}:go:stats:${dniTres}`)).toBe(0)
     expect(await redis.hgetall(`sala:${salaConvivenciaId}:go:stats:${idTres}`)).toEqual({ jugadas: '2', ganadas: '1' })
   })
@@ -684,7 +696,15 @@ describe('ids-opacos en sala con datos sanos, ya opacos y rotos conviviendo', ()
       .filter((e) => e.unidad === salaConvivenciaId)
     expect(guardadas).toHaveLength(7)
     expect(guardadas.map((e) => e.origen).sort()).toEqual(
-      ['asistencia_pendiente', 'estudiantes', 'go:activa', 'go:partida', 'go:partida', 'poll:votantes', 'poll:votos'].sort()
+      [
+        'asistencia_pendiente',
+        'estudiantes',
+        'go:activa',
+        'go:partida',
+        'go:partida',
+        'poll:votantes',
+        'poll:votos',
+      ].sort()
     )
     expect(guardadas.find((e) => e.origen === 'estudiantes')).toMatchObject({
       campo: opacoExistente,

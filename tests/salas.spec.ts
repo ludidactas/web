@@ -1,5 +1,5 @@
+import { AccesoSala, MetodosLogin } from '@/wss/validators/auth'
 import { expect, test } from './ld-test'
-import { MetodosLogin } from '@/wss/validators/auth'
 
 test.describe('Sala de encuestas', () => {
   test('se puede llegar a la sala desde la portada', async ({ page }) => {
@@ -14,7 +14,10 @@ test.describe('Sala de encuestas', () => {
 
   test('loguearse como profe y acceder a la sala como estudiante', async ({ setupSala }) => {
     // Armar la sala como profe
-    const { sala, idSala, estudiante } = await setupSala({ name: nombreProfe, email: `el.tes.tito.${Date.now()}@fake.com` })
+    const { sala, idSala, estudiante } = await setupSala({
+      name: nombreProfe,
+      email: `profe.${crypto.randomUUID()}@fake.com`,
+    })
 
     // La sala abre en la pestaña de Go: vamos a la de encuestas y verificamos que el profe la ve
     await sala.goto(`/salas/${idSala}/encuestas`)
@@ -75,7 +78,7 @@ test.describe('Sala de encuestas', () => {
   test('crear una sala con DNI y lista de permitidos', async ({ setupSala }) => {
     const { sala, idSala, estudiante } = await setupSala(
       { name: nombreProfe, email: `el.tes.tito.lista.${Date.now()}@fake.com` },
-      { metodo_login: MetodosLogin.DNI, solo_invitados: true }
+      { metodo_login: MetodosLogin.DNI, acceso: AccesoSala.Lista }
     )
 
     const dniInvitado = '32987654'

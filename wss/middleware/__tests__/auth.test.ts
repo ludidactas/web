@@ -1,7 +1,7 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import jwt from 'jsonwebtoken'
 import { decodearTokenNextAuth, verificarYAutorizarAccesoEstudianteASala } from '../auth'
-import { MetodosLogin } from '../../validators/auth'
+import { AccesoSala, MetodosLogin } from '../../validators/auth'
 import { ErrorSesion, TipoErrorSesion } from '../../validators/errors'
 import type { Sala } from '../../salas/app'
 import type { WssEstudianteIdentidad } from '../../validators/session'
@@ -13,7 +13,7 @@ function fakeSala(overrides: Partial<Sala> = {}, metodo_login = MetodosLogin.Nom
     config: async () => ({
       nombre: 'Sala test',
       metodo_login,
-      solo_invitados: false,
+      acceso: AccesoSala.Libre,
       nombre_profe: 'Profe',
       link: 'x',
       overlay: {},
@@ -76,6 +76,14 @@ test('un nombre ya usado por otro estudiante sigue rechazado como NombreEnUso (c
   expect((err as InstanceType<typeof ErrorSesion>).tipo).toBe(TipoErrorSesion.NombreEnUso)
 })
 
+test('un nombre liberado (fila sin clientId) lo reclama cualquier cliente', async () => {
+  const sala = fakeSala({
+    listarEstudiantes: async () => [{ userId: 'opaco-1', nombre: 'Ana' } as never],
+  })
+
+  await expect(verificarYAutorizarAccesoEstudianteASala(sesionNombre('Ana', 'c-nuevo'), sala)).resolves.toBeUndefined()
+})
+
 test('el metodo DNI autoriza por el dni', async () => {
   const sala = fakeSala({}, MetodosLogin.DNI)
 
@@ -101,12 +109,12 @@ test('con solo_invitados, la autorización va contra el dni real', async () => {
         ({
           nombre: 'Sala test',
           metodo_login: MetodosLogin.DNI,
-          solo_invitados: true,
+          acceso: AccesoSala.Lista,
           nombre_profe: 'Profe',
           link: 'x',
           overlay: {},
-        }) as never,
-      listaPermitidos: () => ({ incluye: async (dni: string) => dni === '12345678' }) as never,
+        } as never),
+      listaPermitidos: () => ({ incluye: async (dni: string) => dni === '12345678' } as never),
     },
     MetodosLogin.DNI
   )
@@ -126,4 +134,63 @@ test('el metodo Google autoriza por el email', async () => {
   } as WssEstudianteIdentidad
 
   await expect(verificarYAutorizarAccesoEstudianteASala(session, sala)).resolves.toBeUndefined()
+})
+
+describe('acceso', () => {
+  const salaConLista = (acceso: AccesoSala, metodo_login: MetodosLogin, incluye: boolean) =>
+    fakeSala(
+      {
+        config: async () => ({ metodo_login, acceso, nombre_profe: 'P', link: 'x', overlay: {} }),
+        listaPermitidos: () => ({ incluye: async () => incluye }),
+      } as unknown as Partial<Sala>,
+      metodo_login
+    )
+
+  const sesionGoogle = {
+    rol: 'estudiante' as const,
+    idSala: 's1',
+    metodo: MetodosLogin.Google,
+    email: 'x@x.com',
+    nombre: 'X',
+  } as WssEstudianteIdentidad
+
+  const rechazo = async (session: WssEstudianteIdentidad, sala: Sala) =>
+    verificarYAutorizarAccesoEstudianteASala(session, sala).then(
+      () => undefined,
+      (e) => (e as InstanceType<typeof ErrorSesion>).tipo
+    )
+
+  test('lista: rechaza a quien no figura, con el error de su identidad', async () => {
+    expect(await rechazo(sesionDni(), salaConLista(AccesoSala.Lista, MetodosLogin.DNI, false))).toBe(
+      TipoErrorSesion.DniNoPermitido
+    )
+    expect(await rechazo(sesionGoogle, salaConLista(AccesoSala.Lista, MetodosLogin.Google, false))).toBe(
+      TipoErrorSesion.EmailNoPermitido
+    )
+    expect(await rechazo(sesionNombre('Ana'), salaConLista(AccesoSala.Lista, MetodosLogin.Nombre, false))).toBe(
+      TipoErrorSesion.NombreNoPermitido
+    )
+  })
+
+  test('lista: admite a quien figura', async () => {
+    for (const [sesion, metodo] of [
+      [sesionDni(), MetodosLogin.DNI],
+      [sesionGoogle, MetodosLogin.Google],
+      [sesionNombre('Ana'), MetodosLogin.Nombre],
+    ] as const)
+      expect(await rechazo(sesion, salaConLista(AccesoSala.Lista, metodo, true))).toBeUndefined()
+  })
+
+  test('invitados y libre: admiten a quien no figura', async () => {
+    for (const acceso of [AccesoSala.Invitados, AccesoSala.Libre]) {
+      expect(await rechazo(sesionDni(), salaConLista(acceso, MetodosLogin.DNI, false))).toBeUndefined()
+      expect(await rechazo(sesionNombre('Ana'), salaConLista(acceso, MetodosLogin.Nombre, false))).toBeUndefined()
+    }
+  })
+
+  test('lista con identidad nombre: sigue rechazando un nombre en uso por otro cliente', async () => {
+    const sala = salaConLista(AccesoSala.Lista, MetodosLogin.Nombre, true)
+    sala.listarEstudiantes = async () => [sesionNombre('Ana', 'otro-cliente')] as never[]
+    expect(await rechazo(sesionNombre('ana'), sala)).toBe(TipoErrorSesion.NombreEnUso)
+  })
 })

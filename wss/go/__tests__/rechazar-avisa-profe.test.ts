@@ -7,7 +7,7 @@ import { idOpaco } from '../../id-opaco'
 import { io } from '../../io'
 import { rooms } from '../../rooms'
 import { borrarSala, guardarSala } from '../../salas/db'
-import { MetodosLogin, RolSala } from '../../validators/auth'
+import { AccesoSala, MetodosLogin, RolSala } from '../../validators/auth'
 import { EstadoPartida, type Partida } from '../../validators/go'
 import { CONFIG_DEFAULTS } from '../../validators/overlay'
 import type { SalaData } from '../../validators/salas'
@@ -35,7 +35,7 @@ function salaData(id: string): SalaData {
       nombre_profe: 'Profe',
       link: 'x',
       metodo_login: MetodosLogin.Nombre,
-      solo_invitados: false,
+      acceso: AccesoSala.Libre,
       overlay: CONFIG_DEFAULTS,
     },
   }

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test'
 import redis from '../../redis'
 import { Salas } from '../app'
-import { MetodosLogin } from '../../validators/auth'
+import { AccesoSala, MetodosLogin } from '../../validators/auth'
 import type { SocketProfe } from '../../middleware/roles'
 
 const email = `crear-${crypto.randomUUID()}@test.com`
@@ -14,7 +14,7 @@ afterEach(async () => {
 
 describe('Salas.crear', () => {
   it('la sala nueva nace con la marca de ids por sala', async () => {
-    const sala = await Salas.crear(socket, { nombre: 'Sala', metodo_login: MetodosLogin.Nombre, solo_invitados: false })
+    const sala = await Salas.crear(socket, { nombre: 'Sala', metodo_login: MetodosLogin.Nombre, acceso: AccesoSala.Libre })
     creadas.push(sala.id)
 
     expect(await redis.exists(`sala:${sala.id}:migrado_ids`)).toBe(1)

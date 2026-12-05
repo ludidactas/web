@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it, spyOn } from 'bun:test'
 import type Redis from 'ioredis'
 import redis from '../wss/redis'
-import { clavePendientes, clavesDeBackup, escanear, listarBackups } from '../wss/migraciones/backup'
+import { clavePendientes, clavesDeBackup, contarPendientes, escanear, listarBackups } from '../wss/migraciones/backup'
 import {
   aplicarPlan,
   armarPlan,
@@ -761,5 +761,14 @@ describe('migraciones planificadas (dos fases)', () => {
     expect(await redis.smembers(kSet)).toEqual(['miembro'])
     expect(await redis.exists(clavePendientes(prefijo, id))).toBe(0)
     expect(await redis.hexists(`${prefijo}:aplicadas`, id)).toBe(0)
+  })
+})
+
+describe('contarPendientes', () => {
+  it('cuenta las entradas de cada migración y da 0 a la que no tiene', async () => {
+    const [conDos, sinNada] = [registrar(`pend-${crypto.randomUUID()}`), registrar(`pend-${crypto.randomUUID()}`)]
+    await redis.hset(clavePendientes(prefijo, conDos), 'a', '1', 'b', '2')
+
+    expect(await contarPendientes(redis, [conDos, sinNada], prefijo)).toEqual({ [conDos]: 2, [sinNada]: 0 })
   })
 })

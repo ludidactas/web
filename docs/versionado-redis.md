@@ -42,6 +42,10 @@ container, así que el deploy a staging y a main las aplica solo, contra el redi
   `MULTI` y las entradas rechazadas se mueven a `migraciones:pendientes:<id>` (conservando su valor o
   `DUMP` + `PTTL` y el motivo, con el mismo TTL de 7 días que el backup) sin frenar el resto de la
   migración.
+- **Avisos:** si una migración falla, `wss/migrar.ts` avisa por Telegram antes de salir (el container
+  nuevo no arranca y Coolify mantiene el anterior, así que las métricas no lo ven). Si queda algo en
+  `pendientes`, avisa al arrancar y el gauge `wss_migraciones_pendientes{migracion}` (en `/metrics`) lo
+  expone hasta que se revise o venza a los 7 días: conviene alertar en Grafana con `> 0`.
 - Para migraciones imperativas con `dryRun` + `up`, `dryRun` es obligatorio y corre siempre sin
   escribir antes de crear el backup y ejecutar `up`.
 - **Guarda de exclusividad (`destructiva: true` y `restaurar.ts`):** `wss/migrar.ts` exige

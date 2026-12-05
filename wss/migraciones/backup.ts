@@ -30,6 +30,16 @@ export const clavesDeBackup = (prefijo: string, id: string) => ({
 
 export const clavePendientes = (prefijo: string, id: string) => `${prefijo}:pendientes:${id}`
 
+/** Cantidad de entradas desviadas a pendientes por cada migración de `ids` (0 si no tiene). */
+export async function contarPendientes(
+  redis: Redis,
+  ids: string[],
+  prefijo = 'migraciones'
+): Promise<Record<string, number>> {
+  const largos = await Promise.all(ids.map((id) => redis.hlen(clavePendientes(prefijo, id))))
+  return Object.fromEntries(ids.map((id, i) => [id, largos[i]]))
+}
+
 const esClaveInterna = (clave: string, prefijo: string) =>
   clave.startsWith(`${prefijo}:`) || clave.startsWith('bull:')
 

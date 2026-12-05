@@ -7,7 +7,7 @@ import { idOpaco } from '../../id-opaco'
 import { io } from '../../io'
 import type { SocketEstudiante, SocketProfe } from '../../middleware/roles'
 import { borrarSala, guardarSala } from '../../salas/db'
-import { MetodosLogin, RolSala } from '../../validators/auth'
+import { AccesoSala, MetodosLogin, RolSala } from '../../validators/auth'
 import { CONFIG_DEFAULTS } from '../../validators/overlay'
 import { handlersGoEstudiante, handlersGoProfe } from '../handlers'
 
@@ -42,7 +42,7 @@ beforeAll(async () => {
   await guardarSala({
     id: salaId,
     profe: { email: profeEmail },
-    config: { nombre_profe: 'Profe', link: 'x', metodo_login: MetodosLogin.Nombre, solo_invitados: false, overlay: CONFIG_DEFAULTS },
+    config: { nombre_profe: 'Profe', link: 'x', metodo_login: MetodosLogin.Nombre, acceso: AccesoSala.Libre, overlay: CONFIG_DEFAULTS },
   })
   httpServer = createServer()
   io.attach(httpServer)

@@ -32,7 +32,7 @@ export default function GoEstudiantePage({ idSala }: { idSala: string }) {
         setIngresado(false)
       }}
     >
-     <Icon className='w-8 h-8' icon={"hugeicons:logout-01"}/>
+      <Icon className="w-8 h-8" icon={'hugeicons:logout-01'} />
     </BtnAuth>
   )
 

@@ -10,7 +10,7 @@ import { conSession } from '../wss/middleware/session'
 import { rooms } from '../wss/rooms'
 import { Salas } from '../wss/salas/app'
 import { borrarSala, guardarSala } from '../wss/salas/db'
-import { MetodosLogin, RolSala } from '../wss/validators/auth'
+import { AccesoSala, MetodosLogin, RolSala } from '../wss/validators/auth'
 import type { ContrincanteGo } from '../wss/validators/go'
 import { CONFIG_DEFAULTS } from '../wss/validators/overlay'
 import type { SalaData } from '../wss/validators/salas'
@@ -31,7 +31,7 @@ const sala: SalaData = {
     nombre_profe: nombreProfe,
     link: 'x',
     metodo_login: MetodosLogin.DNI,
-    solo_invitados: false,
+    acceso: AccesoSala.Libre,
     overlay: CONFIG_DEFAULTS,
   },
 }

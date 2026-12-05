@@ -4,7 +4,7 @@ import redis from '../../redis'
 import { idOpaco } from '../../id-opaco'
 import { agregarPermitidosA } from '../../invitados/db'
 import { borrarSala, guardarSala } from '../../salas/db'
-import { MetodosLogin, RolSala } from '../../validators/auth'
+import { AccesoSala, MetodosLogin, RolSala } from '../../validators/auth'
 import { CONFIG_DEFAULTS } from '../../validators/overlay'
 import type { SalaData } from '../../validators/salas'
 import type { WssEstudianteSession } from '../../validators/session'
@@ -22,7 +22,7 @@ function salaData(): SalaData {
       nombre_profe: 'Profe',
       link: 'x',
       metodo_login: MetodosLogin.DNI,
-      solo_invitados: true,
+      acceso: AccesoSala.Lista,
       overlay: CONFIG_DEFAULTS,
     },
   }

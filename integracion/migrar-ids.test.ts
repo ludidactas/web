@@ -3,7 +3,7 @@ import { tableroVacio } from '@/lib/go/motor'
 import redis from '../wss/redis'
 import { borrarSala, eliminarSalaDeProfe } from '../wss/salas/db'
 import { migrarIds } from '../wss/scripts/migrar-ids'
-import { MetodosLogin, RolSala } from '../wss/validators/auth'
+import { AccesoSala, MetodosLogin, RolSala } from '../wss/validators/auth'
 import { CONFIG_DEFAULTS } from '../wss/validators/overlay'
 import type { SalaData } from '../wss/validators/salas'
 
@@ -52,7 +52,7 @@ const salaDe = (id: string, metodo_login = MetodosLogin.DNI): SalaData => ({
     nombre_profe: nombreProfe,
     link: 'x',
     metodo_login,
-    solo_invitados: true,
+    acceso: AccesoSala.Lista,
     overlay: CONFIG_DEFAULTS,
   },
 })

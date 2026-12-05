@@ -124,6 +124,7 @@ export const partidaDrivePendienteSchema: z.ZodType<PartidaDrivePendiente, unkno
       blanco: z.string(),
       ganador: z.enum(['negro', 'blanco']).nullable(),
       puntos: z.object({ negro: z.number(), blanco: z.number() }).nullable(),
+      motivoFin: z.enum(['conteo', 'abandono', 'captura']).nullable().default(null),
     })
     .optional(),
 })

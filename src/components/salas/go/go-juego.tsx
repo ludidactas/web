@@ -1,24 +1,33 @@
 'use client'
 
 import { Boton } from '@/components/custom/ld-boton-svg'
-import { Outlined } from '@/components/fx/filtros'
+import { ContenidoCargando } from '@/components/custom/contenido-cargando'
+import { LdSvg } from '@/components/custom/ld-svg'
+import getInitials, { getRandomColor } from '@/lib/avatarname'
+import { ldVerde, ldVerdeClaro, ldVerdeOscuro, ldVioletaClaro, ldVioletaOscuro, sobreBlanco } from '@/lib/colores-ld'
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { imagenPartida } from '@/lib/go/imagen-partida'
-import { infoExport, nombreImagenPartida } from '@/lib/go/info-export'
-import { BLANCO, calcularPuntaje, NEGRO } from '@/lib/go/motor'
-import { PiedraIcono, RELLENO } from '@/lib/go/tablero-go-base'
+import { imagenPartida, ImagenPersonal } from '@/lib/go/imagen-partida'
+import { infoExport, nombreImagenPartida, TEXTO_MOTIVO_FIN } from '@/lib/go/info-export'
+import { BLANCO, calcularPuntaje, Color, NEGRO } from '@/lib/go/motor'
+import { PiedraIcono } from '@/lib/go/tablero-go-base'
 import { descargarBlob } from '@/lib/imagen-compartible'
 import { cn } from '@/lib/utils'
 import { storeGo } from '@/wss-cli/stores/go-store'
 import { ModoPartida, Partida, TAMAÑOS_TABLERO, TamañoTablero } from '@/wss/validators/go'
+import BlancoGana from '@/svg/dist/ilustraciones/BlancoGana.svg'
+import BlancoPierde from '@/svg/dist/ilustraciones/BlancoPierde.svg'
+import NegroGana from '@/svg/dist/ilustraciones/NegroGana.svg'
+import NegroPierde from '@/svg/dist/ilustraciones/NegroPierde.svg'
 import { Icon } from '@iconify/react/dist/iconify.js'
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { toast } from 'sonner'
 import { BotonesImagen } from './botones-imagen'
 import { ElegirModoInvitacion } from './elegir-modo-invitacion'
 import { PartidaGo } from './partida-go'
-import { ReglasGo } from './reglas-go'
-import { LlamadaDojo, LlamadaTablero } from './llamadas-go'
+import { HudPartida } from './hud-partida'
+import { OtrasFormasDeJugar } from './llamadas-go'
 import { useSonidoJugada } from './use-sonido-jugada'
 
 /**
@@ -31,7 +40,7 @@ import { useSonidoJugada } from './use-sonido-jugada'
 /** Comandos de Go de una conexión (estudiante o profe): ambas comparten exactamente esta forma, ver
  * `estudiante-go-handlers.ts` / `profe-go-handlers.ts` del lado cliente. */
 export type AccionesGo = {
-  pedirContrincantes: () => void
+  pedirContrincantes: () => Promise<void>
   invitar: (contrincanteId: string, opciones?: { tamaño?: TamañoTablero; modo?: ModoPartida }) => Promise<Partida>
   aceptar: (partidaId: string) => Promise<Partida>
   rechazar: (partidaId: string) => Promise<void>
@@ -129,14 +138,21 @@ export default function GoJuego({ miId, acciones }: { miId: string; acciones: Ac
   return (
     <>
       {pantalla()}
-      {mostrarLlamadas && (
-        <div className="flex flex-col gap-10 items-center max-w-md mx-auto w-full mt-10">
-          <LlamadaDojo />
-          <LlamadaTablero />
-        </div>
-      )}
+      {mostrarLlamadas && <OtrasFormasDeJugar opciones={['dojo', 'tablero']} className="max-w-5xl mx-auto mt-10" />}
     </>
   )
+}
+
+/** Ejecuta acciones asincrónicas recordando cuál (por `clave`) está pendiente; los errores van a un toast. */
+function useAccionPendiente() {
+  const [pendiente, setPendiente] = useState<string | null>(null)
+  const ejecutar = (clave: string, accion: () => Promise<unknown>) => {
+    setPendiente(clave)
+    accion()
+      .catch((e) => toast.error(e.message))
+      .finally(() => setPendiente(null))
+  }
+  return { pendiente, ejecutar }
 }
 
 function InvitacionesEntrantes({
@@ -148,6 +164,7 @@ function InvitacionesEntrantes({
   aceptar: (id: string) => Promise<unknown>
   rechazar: (id: string) => Promise<unknown>
 }) {
+  const { pendiente, ejecutar } = useAccionPendiente()
   return (
     <div className="flex flex-col gap-2 items-center w-full">
       <h2 className="text-lg font-bold">¡Te invitaron a jugar Go!</h2>
@@ -160,15 +177,17 @@ function InvitacionesEntrantes({
           <div className="flex gap-2">
             <button
               className="bg-emerald-500 text-white px-4 py-2 rounded"
-              onClick={() => aceptar(i.id).catch((e) => toast.error(e.message))}
+              disabled={pendiente !== null}
+              onClick={() => ejecutar(`aceptar:${i.id}`, () => aceptar(i.id))}
             >
-              Aceptar
+              <ContenidoCargando cargando={pendiente === `aceptar:${i.id}`}>Aceptar</ContenidoCargando>
             </button>
             <button
               className="bg-slate-200 px-4 py-2 rounded"
-              onClick={() => rechazar(i.id).catch((e) => toast.error(e.message))}
+              disabled={pendiente !== null}
+              onClick={() => ejecutar(`rechazar:${i.id}`, () => rechazar(i.id))}
             >
-              Rechazar
+              <ContenidoCargando cargando={pendiente === `rechazar:${i.id}`}>Rechazar</ContenidoCargando>
             </button>
           </div>
         </div>
@@ -190,7 +209,7 @@ function BuscarContrincante({
 }: {
   contrincantes: ReturnType<typeof storeGo.getState>['contrincantes']
   invitacionesEntrantes: ReturnType<typeof storeGo.getState>['invitaciones']
-  onRefrescar: () => void
+  onRefrescar: () => Promise<unknown>
   onInvitar: (contrincanteId: string, opciones: { tamaño: TamañoTablero; modo: ModoPartida }) => Promise<unknown>
   onObservar: (partidaId: string) => Promise<unknown>
   onAceptar: (partidaId: string) => Promise<unknown>
@@ -200,11 +219,12 @@ function BuscarContrincante({
   onVolverAPartida: () => void
 }) {
   const [tamaño, setTamaño] = useState<TamañoTablero>(9)
+  const { pendiente, ejecutar } = useAccionPendiente()
 
   return (
-    <div className="flex flex-col gap-6 items-center max-w-md mx-auto w-full">
-      <div className="flex flex-col gap-4 items-center w-full">
-        <h2 className="text-xl text-center font-bold">Elegí un contrincante y un tamaño de tablero</h2>
+    <div className="flex flex-col gap-6 items-center max-w-2xl mx-auto w-full">
+      <section className="flex flex-col gap-6 w-full rounded-3xl bg-ld-violeta-oscuro/5 p-5 sm:p-8">
+        <h2 className="text-2xl sm:text-3xl text-center font-bold text-ld-violeta-oscuro">Nueva Partida</h2>
 
         {partidaEnPausa && (
           <div className="flex items-center justify-between gap-3 bg-indigo-50 border border-indigo-200 rounded-xl p-3 w-full text-sm">
@@ -215,97 +235,154 @@ function BuscarContrincante({
           </div>
         )}
 
-        <div className="flex gap-2 text-sm">
-          {TAMAÑOS_TABLERO.map((t) => (
-            <button key={t} onClick={() => setTamaño(t)}>
-              <Boton
-                color={tamaño === t ? '#6366f1' : '#ccb2ff'}
-                shadowColor={tamaño === t ? '#4338ca' : '#6b34a4'}
-                classNames={{ root: 'flex items-center justify-center w-20 h-12 hover:scale-105 transition-transform' }}
-              >
-                <span className={cn('text-md font-bold', tamaño === t ? 'text-white' : 'text-black')}>
-                  {t}x{t}
-                </span>
-              </Boton>
-            </button>
-          ))}
+        <div className="flex flex-col gap-4">
+          <h3 className="font-bold">1. Elegí el tamaño del tablero</h3>
+          <div className="flex gap-4 text-sm justify-center sm:justify-start sm:pl-6">
+            {TAMAÑOS_TABLERO.map((t) => (
+              <button key={t} onClick={() => setTamaño(t)}>
+                <Boton
+                  color={tamaño === t ? ldVioletaClaro : sobreBlanco(ldVioletaClaro, 0.2)}
+                  shadowColor={tamaño === t ? ldVioletaOscuro : sobreBlanco(ldVioletaClaro, 0.4)}
+                  classNames={{
+                    root: cn(
+                      'flex items-center justify-center w-24 h-14 transition-transform',
+                      tamaño === t ? 'scale-[1.15]' : 'hover:scale-105'
+                    ),
+                  }}
+                >
+                  <span className={cn('text-md font-bold', tamaño === t ? 'text-white' : 'text-ld-violeta')}>
+                    {t}x{t}
+                  </span>
+                </Boton>
+              </button>
+            ))}
+          </div>
         </div>
 
-        {contrincantes.length === 0 && (
-          <p className="text-slate-500 text-sm text-center">
-            No hay compañeros conectados todavía.
-            <br />
-            <button className="underline mt-2" onClick={onRefrescar}>
-              Refrescar
-            </button>
-          </p>
-        )}
+        <div className="flex flex-col gap-4">
+          <h3 className="font-bold">2. Elegí un contrincante</h3>
 
-        <ul className="flex flex-col gap-2 w-full">
-          {contrincantes.map((c) => {
-            const esMiContrincantePausado = c.partidaId != null && c.partidaId === partidaEnPausa?.id
-            const invitacionDe = invitacionesEntrantes.find((i) => i.id === c.partidaId)
-            return (
-              <li key={c.userId} className="flex items-center justify-between bg-white rounded-xl p-3 border">
-                <span>{c.nombre}</span>
-                {c.enPartida ? (
-                  <div className="flex flex-col items-end gap-1">
-                    <span className="text-xs text-slate-400">
-                      {invitacionDe
-                        ? 'Te invitó a jugar'
-                        : esMiContrincantePausado
-                        ? 'Es tu contrincante'
-                        : 'En una partida'}
-                    </span>
-                    {invitacionDe ? (
-                      <div className="flex gap-1">
-                        <button
-                          className="bg-emerald-500 text-white px-3 py-1 rounded text-xs"
-                          onClick={() => onAceptar(invitacionDe.id).catch((e) => toast.error(e.message))}
-                        >
-                          Aceptar
-                        </button>
-                        <button
-                          className="bg-slate-200 px-3 py-1 rounded text-xs"
-                          onClick={() => onRechazar(invitacionDe.id).catch((e) => toast.error(e.message))}
-                        >
-                          Rechazar
-                        </button>
-                      </div>
-                    ) : esMiContrincantePausado ? (
-                      <button className="bg-indigo-500 text-white px-3 py-1 rounded text-xs" onClick={onVolverAPartida}>
-                        Volver a la partida
-                      </button>
-                    ) : (
-                      c.partidaId && (
-                        <button
-                          className="bg-slate-200 px-3 py-1 rounded text-xs"
-                          onClick={() => onObservar(c.partidaId!).catch((e) => toast.error(e.message))}
-                        >
-                          Observar
-                        </button>
-                      )
-                    )}
-                  </div>
-                ) : (
-                  <ElegirModoInvitacion
-                    nombre={c.nombre}
-                    onElegir={(modo) => onInvitar(c.userId, { tamaño, modo }).catch((e) => toast.error(e.message))}
+          {contrincantes.length === 0 ? (
+            <p className="text-slate-500 text-sm text-center">
+              No hay compañeros conectados todavía.
+              <br />
+              <button
+                className="underline mt-2"
+                disabled={pendiente !== null}
+                onClick={() => ejecutar('refrescar', onRefrescar)}
+              >
+                <ContenidoCargando cargando={pendiente === 'refrescar'}>Refrescar</ContenidoCargando>
+              </button>
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-1 w-full sm:max-w-lg self-center rounded-2xl bg-white p-1.5">
+              {contrincantes.map((c) => {
+                const esMiContrincantePausado = c.partidaId != null && c.partidaId === partidaEnPausa?.id
+                const invitacionDe = invitacionesEntrantes.find((i) => i.id === c.partidaId)
+                return (
+                  <li
+                    key={c.userId}
+                    className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-ld-verde/10"
                   >
-                    <button
-                      className="bg-indigo-500 text-white px-3 py-1.5 rounded text-sm disabled:opacity-40"
-                      disabled={!!partidaEnPausa}
-                      title={partidaEnPausa ? 'Volvé a tu partida antes de invitar a alguien más' : undefined}
-                    >
-                      Invitar
-                    </button>
-                  </ElegirModoInvitacion>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      </div>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className="w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-white text-sm font-bold"
+                        style={{ backgroundColor: getRandomColor(c.nombre || 'Anonimo') }}
+                      >
+                        {getInitials(c.nombre || 'Anonimo')}
+                      </div>
+                      <span className="text-lg truncate">{c.nombre}</span>
+                    </div>
+                    {c.enPartida ? (
+                      invitacionDe ? (
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="text-xs text-slate-500">Te invitó a jugar</span>
+                          <div className="flex gap-2">
+                            <button
+                              className="border-2 border-emerald-500 text-emerald-600 px-3 py-1 rounded-md text-sm hover:bg-emerald-50"
+                              disabled={pendiente !== null}
+                              onClick={() => ejecutar(`aceptar:${invitacionDe.id}`, () => onAceptar(invitacionDe.id))}
+                            >
+                              <ContenidoCargando cargando={pendiente === `aceptar:${invitacionDe.id}`}>
+                                Aceptar
+                              </ContenidoCargando>
+                            </button>
+                            <button
+                              className="border-2 border-slate-300 bg-slate-100 px-3 py-1 rounded-md text-sm hover:bg-slate-200"
+                              disabled={pendiente !== null}
+                              onClick={() => ejecutar(`rechazar:${invitacionDe.id}`, () => onRechazar(invitacionDe.id))}
+                            >
+                              <ContenidoCargando cargando={pendiente === `rechazar:${invitacionDe.id}`}>
+                                Rechazar
+                              </ContenidoCargando>
+                            </button>
+                          </div>
+                        </div>
+                      ) : esMiContrincantePausado ? (
+                        <button
+                          className="border-2 border-indigo-500 text-indigo-600 px-3 py-1.5 rounded-md text-sm hover:bg-indigo-50 shrink-0"
+                          onClick={onVolverAPartida}
+                        >
+                          Volver a la partida
+                        </button>
+                      ) : (
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          <span className="border-2 border-slate-300 bg-slate-100 px-3 py-1 rounded-md text-xs sm:text-sm w-28 sm:w-auto sm:whitespace-nowrap text-center">
+                            Ya está en una partida
+                          </span>
+                          {c.partidaId && (
+                            <button
+                              className="text-xs text-slate-500 underline"
+                              disabled={pendiente !== null}
+                              onClick={() => ejecutar(`observar:${c.partidaId}`, () => onObservar(c.partidaId!))}
+                            >
+                              <ContenidoCargando cargando={pendiente === `observar:${c.partidaId}`}>
+                                Observar
+                              </ContenidoCargando>
+                            </button>
+                          )}
+                        </div>
+                      )
+                    ) : (
+                      <ElegirModoInvitacion
+                        nombre={c.nombre}
+                        onElegir={(modo) =>
+                          ejecutar(`invitar:${c.userId}`, () => onInvitar(c.userId, { tamaño, modo }))
+                        }
+                      >
+                        <button
+                          className="shrink-0 disabled:cursor-not-allowed"
+                          disabled={!!partidaEnPausa || pendiente !== null}
+                          title={partidaEnPausa ? 'Volvé a tu partida antes de invitar a alguien más' : undefined}
+                        >
+                          <Boton
+                            color={ldVerde}
+                            shadowColor={ldVerdeOscuro}
+                            highlightColor={ldVerdeClaro}
+                            disabled={!!partidaEnPausa}
+                            classNames={{
+                              root: cn(
+                                'flex items-center justify-center w-24 sm:w-36 h-11 transition-transform',
+                                !partidaEnPausa && 'hover:scale-105'
+                              ),
+                            }}
+                          >
+                            <span className="text-sm font-bold text-white">
+                              <ContenidoCargando cargando={pendiente === `invitar:${c.userId}`}>
+                                Invitar
+                              </ContenidoCargando>
+                            </span>
+                          </Boton>
+                        </button>
+                      </ElegirModoInvitacion>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      </section>
 
       {invitacionesEntrantes.length > 0 && (
         <InvitacionesEntrantes invitaciones={invitacionesEntrantes} aceptar={onAceptar} rechazar={onRechazar} />
@@ -339,6 +416,9 @@ function EsperandoContrincante({
   )
 }
 
+/** Apenas más angosto que el HUD (`hud-partida.tsx`, 576px en desktop). */
+const TAMAÑO_TABLERO = 'max-w-md sm:max-w-[34rem] max-h-[70vh]'
+
 /** Partida ajena, en modo solo lectura (sin acciones), para quien la está observando. */
 function PartidaObservada({ partida, onDejarDeObservar }: { partida: Partida; onDejarDeObservar: () => void }) {
   if (partida.estado === 'pendiente') {
@@ -357,50 +437,13 @@ function PartidaObservada({ partida, onDejarDeObservar }: { partida: Partida; on
 
   return (
     <div className="flex flex-col gap-4 items-center w-full px-2">
-      <div className="flex items-center gap-4 text-sm">
-        <span className="inline-flex items-center font-bold text-md gap-1" style={{ color: RELLENO[NEGRO] }}>
-          <PiedraIcono color={NEGRO} className="h-3 w-3" /> {partida.negro.nombre}
-        </span>
-        <span className="inline-flex text-white items-center drop-shadow-2xl gap-1">
-          <Outlined radius={1.1} outlineColor="zinc" className="inline-flex tracking-wider items-center gap-1">
-            <PiedraIcono color={BLANCO} className="h-3 w-3" /> {partida.blanco.nombre}
-          </Outlined>
-        </span>
-      </div>
-
-      <ReglasGo />
-
-      {partida.estado === 'terminada' && <BannerResultado partida={partida} />}
-
-      {partida.estado === 'jugando' && (
-        <p
-          className="flex items-center gap-1 text-md font-semibold"
-          style={{
-            color: RELLENO[partida.turno],
-          }}
-        >
-          {partida.turno === BLANCO ? (
-            <Outlined
-              radius={1.1}
-              outlineColor="black"
-              className="flex items-center gap-2 drop-shadow-2xl tracking-wider"
-            >
-              <PiedraIcono color={partida.turno} className="h-3 w-3" />
-              Juega blanco
-            </Outlined>
-          ) : (
-            <>
-              <PiedraIcono color={partida.turno} className="h-3 w-3" />
-              Juega negro
-            </>
-          )}
-        </p>
-      )}
+      <HudPartida partida={partida} final={partida.estado === 'terminada'} />
 
       {partida.estado === 'contando' && <p className="text-sm text-slate-600">Contando piedras muertas…</p>}
 
-      <div className="flex flex-col items-center gap-3">
+      <div className="w-full flex flex-col items-center gap-3">
         <PartidaGo
+          className={TAMAÑO_TABLERO}
           tablero={partida.tablero}
           tamaño={partida.tamaño}
           removidas={partida.removidas}
@@ -411,7 +454,6 @@ function PartidaObservada({ partida, onDejarDeObservar }: { partida: Partida; on
           deshabilitado
         />
 
-        <PanelCapturas capturasNegras={partida.capturasNegras} capturasBlancas={partida.capturasBlancas} />
       </div>
 
       <button
@@ -425,50 +467,23 @@ function PartidaObservada({ partida, onDejarDeObservar }: { partida: Partida; on
   )
 }
 
-/** Encabezado de resultado ("Ganó X" / "Empate") una vez que la partida terminó. */
-function BannerResultado({
-  partida,
-}: {
-  partida: Pick<Partida, 'ganadorUserId' | 'negro' | 'blanco' | 'resultado' | 'motivoFin'>
-}) {
-  const colorGanador =
-    partida.ganadorUserId === null ? null : partida.ganadorUserId === partida.negro.userId ? NEGRO : BLANCO
-
-  const titulo = colorGanador === null ? 'Empate' : `Ganó ${colorGanador === NEGRO ? 'Negro' : 'Blanco'}`
-  const h2 = (
-    <h2
-      className="text-xl sm:text-2xl font-bold"
-      style={colorGanador !== null ? { color: RELLENO[colorGanador] } : undefined}
-    >
-      {titulo}
-    </h2>
-  )
-
+/** Puntaje final (si hubo conteo) y motivo de fin cuando no fue por conteo. */
+function DetalleFin({ partida }: { partida: Pick<Partida, 'resultado' | 'motivoFin'> }) {
   return (
-    <div className="flex flex-col gap-1 items-center text-center">
-      <div className="flex gap-2 items-center">
-        <Icon className="-rotate-90 w-8 h-8" icon={'noto:party-popper'} />
-        {colorGanador === BLANCO ? (
-          <Outlined radius={1.5} outlineColor="negro">
-            {h2}
-          </Outlined>
-        ) : (
-          h2
-        )}
-        <Icon className="w-8 h-8" icon={'noto:party-popper'} />
-      </div>
+    <>
       {partida.resultado && (
         <p className="text-slate-600 text-sm">
           Negro {partida.resultado.negro} — Blanco {partida.resultado.blanco}
         </p>
       )}
-      {partida.motivoFin === 'abandono' && <p className="text-slate-500 text-xs">Terminó por abandono</p>}
-      {partida.motivoFin === 'captura' && <p className="text-slate-500 text-xs">Hizo la primera captura</p>}
-    </div>
+      {partida.motivoFin && partida.motivoFin !== 'conteo' && (
+        <p className="text-slate-500 text-xs">{TEXTO_MOTIVO_FIN[partida.motivoFin]}</p>
+      )}
+    </>
   )
 }
 
-/** Panel único de capturas debajo del tablero. `capturasNegras`/`capturasBlancas` cuentan, como en
+/** Capturas de los dos jugadores, para el diálogo de resultado. `capturasNegras`/`capturasBlancas` cuentan, como en
  * `Partida`, las piedras que capturó cada jugador (no las que le capturaron a él), así que el ícono
  * de cada número es el del color CAPTURADO: negro captura blancas, blanco captura negras. */
 function PanelCapturas({ capturasNegras, capturasBlancas }: { capturasNegras: number; capturasBlancas: number }) {
@@ -487,6 +502,68 @@ function PanelCapturas({ capturasNegras, capturasBlancas }: { capturasNegras: nu
   )
 }
 
+const ILUSTRACION_RESULTADO = {
+  [NEGRO]: { gana: NegroGana, pierde: NegroPierde },
+  [BLANCO]: { gana: BlancoGana, pierde: BlancoPierde },
+}
+
+const ilustracionResultado = (miColor: Color, gane: boolean) => ILUSTRACION_RESULTADO[miColor][gane ? 'gana' : 'pierde']
+
+/** Ventana que aparece al terminar mi partida, con la ilustración de mi color ganando o perdiendo.
+ * Con empate no aparece: el HUD final ya lo cuenta.
+ *
+ * No modal, así el resto de la página sigue clickeable mientras está abierta; se cierra solo con
+ * "Seguir" (ni click afuera ni Escape). Radix no dibuja overlay en modo no modal: el fondo oscuro
+ * sobre el área del juego lo portalea este componente al `container`. */
+function DialogResultado({
+  abierto,
+  onCerrar,
+  partida,
+  miColor,
+  gane,
+  container,
+}: {
+  abierto: boolean
+  onCerrar: () => void
+  partida: Partida
+  miColor: Color
+  gane: boolean
+  container: HTMLElement | null
+}) {
+  return (
+    <Dialog open={abierto} onOpenChange={(open) => !open && onCerrar()} modal={false}>
+      {abierto &&
+        container &&
+        createPortal(<div className="fixed inset-0 z-50 bg-black/80 rounded-xl animate-in fade-in-0" />, container)}
+      <DialogContent
+        container={container}
+        onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => e.preventDefault()}
+        // Mismo gradiente que el HUD, en versión opaca: sobre el overlay oscuro, el del HUD (al 35%) se
+        // vería apagado. Son sus colores tal como quedan sobre blanco.
+        className="max-w-sm p-4 sm:p-10 rounded-3xl sm:rounded-3xl border-0 bg-gradient-to-r from-[#A6E3EF] to-[#D4BEFF]"
+      >
+        <div className="flex flex-col items-center gap-2 rounded-3xl bg-white p-4 sm:p-6">
+          <LdSvg
+            className="w-56 h-auto drop-shadow-xl"
+            SvgComponent={ilustracionResultado(miColor, gane)}
+          />
+          <DialogHeader>
+            <DialogTitle className={cn('text-center text-3xl', gane ? 'text-emerald-600' : 'text-slate-600')}>
+              {gane ? '¡Ganaste!' : 'Perdiste'}
+            </DialogTitle>
+          </DialogHeader>
+          <DetalleFin partida={partida} />
+          <PanelCapturas capturasNegras={partida.capturasNegras} capturasBlancas={partida.capturasBlancas} />
+          <DialogClose asChild>
+            <button className="bg-indigo-500 text-white px-6 py-2 mt-2 rounded-full hover:scale-105">Seguir</button>
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function PartidaEnCurso({
   partida,
   miId,
@@ -502,8 +579,13 @@ function PartidaEnCurso({
 
   const soyNegro = partida.negro.userId === miId
   const miColor = soyNegro ? NEGRO : BLANCO
-  const contrincante = soyNegro ? partida.blanco : partida.negro
   const esMiTurno = partida.turno === miColor
+
+  // Al terminar con ganador aparece la ventana de resultado; el HUD pasa a su versión final recién
+  // cuando se cierra. Con empate no hay ventana y el HUD final aparece directo.
+  const [resultadoVisto, setResultadoVisto] = useState(false)
+  const hayGanador = partida.estado === 'terminada' && partida.ganadorUserId !== null
+  const hudFinal = partida.estado === 'terminada' && (!hayGanador || resultadoVisto)
 
   // Contenedor del área del juego: se lo pasamos como `container` a los dialogs de esta partida para
   // que el overlay quede acotado a esta zona en vez de tapar toda la pantalla (el div de abajo tiene
@@ -531,10 +613,30 @@ function PartidaEnCurso({
       .finally(() => setConfirmando(false))
   }
 
+  // Con empate no hay ilustración que elegir: la imagen sale sin encabezado personal.
+  const personal: ImagenPersonal | undefined =
+    partida.ganadorUserId === null
+      ? undefined
+      : {
+          ilustracion: (px) => {
+            const Ilustracion = ilustracionResultado(miColor, partida.ganadorUserId === miId)
+            return renderToStaticMarkup(<Ilustracion width={px} height={px} />)
+          },
+          capturasNegras: partida.capturasNegras,
+          capturasBlancas: partida.capturasBlancas,
+        }
+
   async function descargarImagen() {
     try {
       const info = infoExport(partida)
-      const blob = await imagenPartida(partida.tablero, partida.tamaño, partida.removidas, info, partida.creadaEn)
+      const blob = await imagenPartida(
+        partida.tablero,
+        partida.tamaño,
+        partida.removidas,
+        info,
+        partida.creadaEn,
+        personal
+      )
       descargarBlob(blob, nombreImagenPartida(info, partida.creadaEn))
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'No se pudo descargar la imagen')
@@ -549,7 +651,8 @@ function PartidaEnCurso({
         partida.tamaño,
         partida.removidas,
         infoExport(partida),
-        partida.creadaEn
+        partida.creadaEn,
+        personal
       )
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': imagen })])
     } catch {
@@ -584,43 +687,18 @@ function PartidaEnCurso({
   return (
     <div
       ref={setContenedorJuego}
-      className="relative [contain:layout] flex flex-col gap-4 items-center p-2 rounded-2xl"
+      className="relative [contain:layout] w-full flex flex-col gap-4 items-center p-2 rounded-2xl"
     >
-      <div className="flex flex-col items-center gap-2 text-md mb-2">
-        <span className="font-bold border-2 shadow-sm p-3 text-xl rounded-full inline-flex items-center gap-1.5">
-          {partida.modo === 'atari' && <span className="text-indigo-600">Atari Go ·</span>}
-          Tu color:
-          <PiedraIcono color={miColor} className="h-4 w-4" />{' '}
-          <span className="font-bold ">{soyNegro ? 'Negro' : 'Blanco'}</span>
-        </span>
-        <span className="font-bold  p-2 rounded-xl">
-          Contrincante: <span className="font-bold">{contrincante.nombre}</span>
-        </span>
-        <ReglasGo />
-      </div>
+      <HudPartida partida={partida} miColor={miColor} final={hudFinal} />
 
-      {partida.estado === 'terminada' && <BannerResultado partida={partida} />}
-
-      {partida.estado === 'jugando' && (
-        <p
-          className={cn('flex items-center gap-1 text-md font-semibold', esMiTurno && 'animate-pulse')}
-          style={{
-            color: RELLENO[partida.turno],
-          }}
-        >
-          {partida.turno === BLANCO ? (
-            <Outlined radius={1.5} outlineColor="black" className="flex items-center gap-2 shadow-2xl tracking-wider">
-              <PiedraIcono color={partida.turno} className="h-3 w-3" />
-              {esMiTurno ? 'Tu turno' : 'Juega blanco '}
-            </Outlined>
-          ) : (
-            <>
-              <PiedraIcono color={partida.turno} className="h-3 w-3" />
-              {esMiTurno ? 'Tu turno' : 'Juega negro'}
-            </>
-          )}
-        </p>
-      )}
+      <DialogResultado
+        abierto={hayGanador && !resultadoVisto}
+        onCerrar={() => setResultadoVisto(true)}
+        partida={partida}
+        miColor={miColor}
+        gane={partida.ganadorUserId === miId}
+        container={contenedorJuego}
+      />
 
       {partida.estado === 'contando' && conteoEnVivo && (
         <div className="text-sm text-slate-600 text-center">
@@ -632,8 +710,9 @@ function PartidaEnCurso({
         </div>
       )}
 
-      <div className="flex flex-col items-center gap-3">
+      <div className="w-full flex flex-col items-center gap-3">
         <PartidaGo
+          className={TAMAÑO_TABLERO}
           tablero={partida.tablero}
           tamaño={partida.tamaño}
           removidas={partida.removidas}
@@ -667,10 +746,9 @@ function PartidaEnCurso({
           </button>
         )}
 
-        <PanelCapturas capturasNegras={partida.capturasNegras} capturasBlancas={partida.capturasBlancas} />
       </div>
 
-      <div className="w-full flex gap-12 items-center justify-center">
+      <div className="w-full flex flex-wrap gap-x-4 gap-y-2 sm:gap-x-12 items-center justify-center">
         {partida.estado === 'contando' && !(soyNegro ? partida.confirmaron.negro : partida.confirmaron.blanco) && (
           <button
             className="bg-indigo-500 text-white px-4 py-2 rounded"
@@ -693,7 +771,7 @@ function PartidaEnCurso({
         ) : (
           <>
             <button
-              className="flex gap-1 items-center text-sm text-ld-violeta-oscuro hover:scale-105 font-bold"
+              className="flex gap-1 items-center whitespace-nowrap text-sm text-ld-violeta-oscuro hover:scale-105 font-bold"
               onClick={onVolverASala}
             >
               <Icon className="w-6 h-6" icon={'famicons:arrow-back-circle-outline'} />

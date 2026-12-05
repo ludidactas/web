@@ -619,7 +619,7 @@ function PartidaEnCurso({
       ? undefined
       : {
           ilustracion: (px) => {
-            const Ilustracion = ilustracionResultado(miColor, partida.ganadorUserId === userId)
+            const Ilustracion = ilustracionResultado(miColor, partida.ganadorUserId === miId)
             return renderToStaticMarkup(<Ilustracion width={px} height={px} />)
           },
           capturasNegras: partida.capturasNegras,
@@ -696,7 +696,7 @@ function PartidaEnCurso({
         onCerrar={() => setResultadoVisto(true)}
         partida={partida}
         miColor={miColor}
-        gane={partida.ganadorUserId === userId}
+        gane={partida.ganadorUserId === miId}
         container={contenedorJuego}
       />
 

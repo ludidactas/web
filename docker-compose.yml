@@ -27,8 +27,10 @@ services:
       context: .
       dockerfile: wss/Dockerfile
     env_file:
+      - .env.development
       - .env.local
     environment:
+      - SUSCRIPCIONES_URL=http://suscripciones:3030
       - REDIS_HOST=redis
       - REDIS_PORT=6379
       - DATABASE_URL=postgres://ludidactas:ludidactas@postgres:5432/ludidactas
@@ -40,6 +42,7 @@ services:
         condition: service_started
       postgres:
         condition: service_healthy
+
 
   suscripciones:
     build:

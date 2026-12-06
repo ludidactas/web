@@ -7,6 +7,7 @@ import { PasaporteProfe } from '@/wss/validators/auth'
 
 import baseSalaHandlers from '../handlers/base-sala-handlers'
 import profeGestionSalasHandlers from '../handlers/profe-gestion-salas-handlers'
+import profeSuscripcionesHandlers from '../handlers/profe-suscripciones-handlers'
 import profeSalaActivaHandlers from '../handlers/profe-sala-activa-handlers'
 import profeEncuestasHandlers from '../handlers/profe-encuestas-handlers'
 import profeAsistenciaHandlers from '../handlers/profe-asistencia-handlers'
@@ -30,6 +31,7 @@ const useHandlersConexionSalaProfe = (auth: Omit<PasaporteProfe, 'rol'>, abrirSa
   const handlers = useMemo(
     () => ({
       gestion: profeGestionSalasHandlers(socket),
+      suscripciones: profeSuscripcionesHandlers(socket),
       salaActiva: profeSalaActivaHandlers(socket),
       base: baseSalaHandlers(socket),
       encuestas: profeEncuestasHandlers(socket),
@@ -66,6 +68,7 @@ const useHandlersConexionSalaProfe = (auth: Omit<PasaporteProfe, 'rol'>, abrirSa
     estado,
     error,
     ...handlers.gestion.acciones,
+    ...handlers.suscripciones.acciones,
     ...handlers.salaActiva.acciones,
     ...handlers.base.acciones,
     ...handlers.encuestas.acciones,

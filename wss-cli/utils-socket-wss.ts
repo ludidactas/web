@@ -6,6 +6,9 @@ if (!wssHost) {
   throw new Error('Falta NEXT_PUBLIC_WSS_HOST')
 }
 
+/** URL base del WSS. */
+export const urlWss = wssHost
+
 /**
  * Definición local del tipo de Socket con nuestro objeto 'auth' tipado.
  */

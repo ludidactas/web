@@ -4,8 +4,9 @@ import { TipoErrorSesion } from '@/wss/validators/errors'
 import { isNullish } from 'remeda'
 import { toast } from 'sonner'
 import { create } from 'zustand'
-import { configurarListeners, handshake, limpiarListeners, SocketWssCli } from './utils-socket-wss'
+import { configurarListeners, handshake, limpiarListeners, SocketWssCli, urlWss } from './utils-socket-wss'
 import { idAleatorio } from './utils-id'
+import { diagnosticarFalloDeConexion, esFalloDeTransporte, MENSAJE_FALLO_CONEXION } from './diagnostico-conexion'
 
 // Máquina de estados finitos para la conexión al WebSocket Server (WSS).
 
@@ -41,7 +42,7 @@ type Estado = {
   iniciarConexion: (auth: Pasaporte) => Promise<void>
   desconectar: () => void
   // Acciones internas para gestionar transiciones de estado
-  _manejarError: (err: any) => void
+  _manejarError: (err: any) => Promise<void>
   _manejarDesconexion: (reason: string) => void
   _limpiarSocket: (reason?: string, huboCaida?: boolean) => void
 }
@@ -162,11 +163,19 @@ export const conexionWss = create<Estado>((set, get) => ({
     return get()._limpiarSocket(`Desconectado: ${reason}`, true)
   },
 
-  _manejarError(err: any) {
+  async _manejarError(err: any) {
     let msg = err.data?.message ?? err.message ?? '⚠️ Error desconocido'
 
-    // Si el mensaje es `xhr poll error`, no se está pudiendo conectar con el server (típicamente no lo corrimos).
-    if (msg === 'xhr poll error') msg = 'Parece que el servidor no está activo'
+    // Un fallo de transporte (`xhr poll error`, etc.) no dice por qué: se sondea la red y el WSS para
+    // mostrar la causa real (sin internet, server caído o conexión cortada).
+    if (!err.data && esFalloDeTransporte(msg)) {
+      const conexionId = get()._conexionActualId
+      const causa = await diagnosticarFalloDeConexion(urlWss)
+      // Si durante el sondeo hubo un cleanup o un nuevo intento, este error ya es obsoleto.
+      if (get()._conexionActualId !== conexionId) return
+      console.log('🩺 Diagnóstico de la falla de conexión:', causa)
+      msg = MENSAJE_FALLO_CONEXION[causa]
+    }
 
     console.log('❗ Error de conexión al WSS:', msg, 'Detalle del error:', err)
     toast.error(msg)

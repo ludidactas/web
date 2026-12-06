@@ -139,6 +139,13 @@ const login = async (socket: SocketConSesion) => {
   }
 }
 
+/** Los errores de `jsonwebtoken` se traducen a un mensaje que el usuario puede accionar. */
+const mensajeDeError = (err: Error) => {
+  if (err.name === 'TokenExpiredError') return 'Tu sesión venció. Recargá la página para volver a conectar.'
+  if (err.name === 'JsonWebTokenError') return 'No pudimos validar tu sesión. Recargá la página o volvé a ingresar.'
+  return err.message ?? 'Error de sesión'
+}
+
 /**
  * Middleware de sesión
  *
@@ -155,7 +162,7 @@ export const conSession = async (socket: Socket, next: (err?: ExtendedError) => 
     console.log(`@conSession Error: `, err.message, 'con socketdata al momento: ', socket.data)
     err.data = {
       type: err instanceof ErrorSesion ? err.tipo : 'SessionError',
-      message: err.message ?? 'Error de sesión',
+      message: mensajeDeError(err),
     }
     next(err)
   }

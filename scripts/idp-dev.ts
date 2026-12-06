@@ -28,7 +28,7 @@ const cuentaPorDefecto: Cuenta = {
 // (lo piden el login del profe y el del estudiante en dev). Sirven para probar a varias personas distintas.
 const cuentas: Cuenta[] = [
   cuentaPorDefecto,
-  // Admin de la app solo si su email figura en `POLLS_ADMINS` (`.env.local`).
+  // Admin de la app solo si su email figura en `WSS_ADMINS` (`.env.local`).
   { sub: 'admin', name: 'Admin Test', email: 'admin.test@fake.com' },
   { sub: 'ana', name: 'Ana Gómez', email: 'ana@fake.com' },
   { sub: 'beto', name: 'Beto Ruiz', email: 'beto@fake.com' },

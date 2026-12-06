@@ -10,9 +10,9 @@ import { ETIQUETA_IDENTIDAD } from '../invitados/identidad'
 // Cargamos el secret para decodear los JWT y la lista de admins desde las variables de entorno.
 // Si no está seteada, tiramos un error para que no arranque el server.
 const secret = process.env.WSS_TOKEN_SECRET
-const ADMINS = process.env.POLLS_ADMINS?.split(',').map((email) => email.trim())
+const ADMINS = process.env.WSS_ADMINS?.split(',').map((email) => email.trim())
 if (!secret || !ADMINS) {
-  console.error('Error: WSS_TOKEN_SECRET o POLLS_ADMINS no están seteadas.')
+  console.error('Error: WSS_TOKEN_SECRET o WSS_ADMINS no están seteadas.')
   process.exit(1)
 }
 

@@ -67,12 +67,12 @@ En dev, el login del profe y el del estudiante muestran un **selector de cuentas
 | Cuenta                | Para qué                                                                                |
 | --------------------- | --------------------------------------------------------------------------------------- |
 | `profe.test@fake.com` | La cuenta por defecto: la usan los tests y `idp:check`.                                 |
-| `admin.test@fake.com` | Admin del wss y de suscripciones, porque `.env.development` la trae en `POLLS_ADMINS`.  |
+| `admin.test@fake.com` | Admin del wss y de suscripciones, porque `.env.development` la trae en `WSS_ADMINS`.  |
 | `ana@fake.com`        | Con `bun run suscripciones:sembrar`, profe con suscripción `activa` (plan `pro`).       |
 | `beto@fake.com`       | Con `bun run suscripciones:sembrar`, profe con suscripción `cancelada` (plan `gratis`). |
 | `caro@fake.com`       | Sin suscripción.                                                                        |
 
-Un `POLLS_ADMINS` en `.env.local` pisa al de `.env.development`: si lo definís, incluí ahí `admin.test@fake.com` para seguir usando esa cuenta de admin.
+Un `WSS_ADMINS` en `.env.local` pisa al de `.env.development`: si lo definís, incluí ahí `admin.test@fake.com` para seguir usando esa cuenta de admin.
 
 Además, solo en dev, hay un provider de credenciales (`credencialesMock`) que fabrica una sesión sin pasar por OIDC; lo usa `loginFake` para los e2e que solo necesitan estar logueados.
 
@@ -88,7 +88,7 @@ Cómo se verifica el login:
 Requisitos: [bun](https://bun.sh) y Docker.
 
 1. `bun i`
-2. Crear `.env.local` (ignorado por git) con el secreto de sesión de Next: `NEXTAUTH_SECRET=$(openssl rand -base64 32)`. El resto de las variables de desarrollo (secretos de los JWT, `POLLS_ADMINS`, `DATABASE_URL`, `IDP_HOST`...) ya están en `.env.development`, que se versiona; `.env.local` las pisa si hace falta.
+2. Crear `.env.local` (ignorado por git) con el secreto de sesión de Next: `NEXTAUTH_SECRET=$(openssl rand -base64 32)`. El resto de las variables de desarrollo (secretos de los JWT, `WSS_ADMINS`, `DATABASE_URL`, `IDP_HOST`...) ya están en `.env.development`, que se versiona; `.env.local` las pisa si hace falta.
 3. `docker compose up --build -d` levanta Redis, Postgres, el wss (`:3005`), suscripciones (`:3030`, migra la base al arrancar) y el IdP falso (`:3006`).
 4. `bun dev` levanta Next en `:3000`.
 5. Entrar a `/login` y elegir una cuenta del IdP (ver **Autenticación**).
@@ -116,7 +116,7 @@ Lista completa. "Runtime" lee la variable en el proceso del server; "build-time"
 | `DATABASE_URL`                                                    | suscripciones (`db/`, `migrar.ts`, drizzle-kit) y wss (`wss/suscripciones/`)                      | runtime        | Postgres de suscripciones. Sin ella el wss trata a todos como plan `gratis` sin consultar la base; el servicio no arranca.                                                                                    |
 | `NEXTAUTH_SECRET` / `AUTH_SECRET`                                 | Next, internamente (Auth.js)                                                                      | runtime        | Firma la cookie de sesión del navegador. `AUTH_SECRET` es el nombre nuevo de Auth.js v5; si no está seteado, cae a `NEXTAUTH_SECRET`. No lo usa el wss.                                                       |
 | `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`                           | Next (`src/server/google/cliente.ts`, provider de login y cliente de Drive)                       | runtime        | Credenciales de la app OAuth de Google.                                                                                                                                                                       |
-| `POLLS_ADMINS`                                                    | wss (`wss/middleware/auth.ts`) y suscripciones (`suscripciones/server.ts`)                        | runtime        | Emails con rol admin, separados por coma. Los admins tienen plan `pro` y pueden usar `/toggle` de suscripciones.                                                                                              |
+| `WSS_ADMINS`                                                    | wss (`wss/middleware/auth.ts`) y suscripciones (`suscripciones/server.ts`)                        | runtime        | Emails con rol admin, separados por coma. Los admins tienen plan `pro` y pueden usar `/toggle` de suscripciones.                                                                                              |
 | `NEXT_PUBLIC_HOST`                                                | wss (`wss/salas/app.ts`), pese al nombre                                                          | runtime        | Host que se antepone al armar el `link` de una sala nueva (queda guardado en Redis al crearla, no se recalcula después).                                                                                      |
 | `NEXT_PUBLIC_ENCUESTA_HOST`                                       | Next, client-side (`wss-cli/utils-socket-wss.ts`)                                                 | **build-time** | Host del wss al que se conecta el cliente de socket.io desde el browser.                                                                                                                                      |
 | `IDP_HOST` / `IDP_PUERTO`                                         | Next (`src/app/auth.ts`) + `scripts/idp-dev.ts`; `IDP_PUERTO` también Playwright                  | runtime        | Issuer del IdP falso de desarrollo (`IDP_PUERTO`, default `3006`). Ver sección **Autenticación** (login por LAN).                                                                                             |

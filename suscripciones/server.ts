@@ -6,9 +6,9 @@ import { db } from './db'
 import { suscripciones } from './db/schema'
 
 const secret = process.env.WSS_SUSCRIPCIONES_SECRET
-const admins = process.env.POLLS_ADMINS?.split(',').map((e) => e.trim())
+const admins = process.env.WSS_ADMINS?.split(',').map((e) => e.trim())
 if (!secret || !admins || !process.env.DATABASE_URL) {
-  console.error('Error: faltan WSS_SUSCRIPCIONES_SECRET, POLLS_ADMINS o DATABASE_URL.')
+  console.error('Error: faltan WSS_SUSCRIPCIONES_SECRET, WSS_ADMINS o DATABASE_URL.')
   process.exit(1)
 }
 

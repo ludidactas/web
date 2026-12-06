@@ -25,9 +25,11 @@ const cuentaPorDefecto: Cuenta = {
 }
 
 // Cuentas que se ofrecen en el selector, que aparece cuando el login pide `prompt=select_account`
-// (lo pide el login del estudiante). Sirven para probar a varias personas distintas.
+// (lo piden el login del profe y el del estudiante en dev). Sirven para probar a varias personas distintas.
 const cuentas: Cuenta[] = [
   cuentaPorDefecto,
+  // Admin de la app solo si su email figura en `POLLS_ADMINS` (`.env.local`).
+  { sub: 'admin', name: 'Admin Test', email: 'admin.test@fake.com' },
   { sub: 'ana', name: 'Ana Gómez', email: 'ana@fake.com' },
   { sub: 'beto', name: 'Beto Ruiz', email: 'beto@fake.com' },
   { sub: 'caro', name: 'Caro Díaz', email: 'caro@fake.com' },

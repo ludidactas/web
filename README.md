@@ -1,47 +1,82 @@
 # Ludidactas
 
-Revamp del sitio de Ludidactas con la visión de orientarlo a docentes.
+Plataforma web de Ludidactas.
 
-Viene empezando como biblioteca de recursos, de los cuales la columna vertebral son los roadmaps. Este repo es la prueba de concepto (Proof of concept)
+Software artesanal para respaldar y potenciar el desempeño digital docente.
 
 ## Arquitectura
 
-Guía corta para no repetir un par de trampas conocidas.
+Guía corta para orientarse en la estructura de la app.
 
-### Dos procesos separados: Next y WSS
+## Servicios
 
-La app Next (`src/`) y el server de tiempo real (`wss/`) corren en **instancias distintas** (en dev son dos terminales; en prod, dos deploys). No comparten memoria, estado ni las conexiones socket.
+Next y el wss son los dos procesos principales; alrededor viven Postgres, el servicio de suscripciones y, solo en desarrollo, un IdP falso.
 
-- La lógica de WSS **no puede vivir en Server Actions** ni en el runtime de Next: las actions corren en la instancia de Next, mientras que los sockets y su estado viven en la instancia WSS. Una action no ve las conexiones (y además tendría que pasar por EEUU para terminar llegando a Rosario).
-- Toda interacción de tiempo real pasa por `socket.io`. Nos apoyamos en sus idiomas y patrones todo lo que podamos. El server (`wss/`) y el cliente (`wss-cli/`) son espejos: por cada handler de server hay uno de cliente.
+```mermaid
+flowchart LR
+  B[Navegador]
+  subgraph Vercel
+    N["Next · src/"]
+  end
+  subgraph VPS["VPS · Coolify"]
+    W["wss · wss/"]
+    S["suscripciones · suscripciones/"]
+    R[(Redis)]
+    P[(Postgres)]
+  end
+  G["Google (prod)"]
+  I["IdP falso (solo dev)"]
+  MP[Proveedor de pagos]
+  B -- "páginas" --> N
+  B -- "socket.io" --> W
+  N -- "login OIDC" --> G
+  N -. "login OIDC en dev" .-> I
+  W --> R
+  W -- "lee el plan" --> P
+  W -- "red privada" --> S
+  S --> P
+  MP -- "webhook" --> S
+```
 
-### Mensajería: comando→ack vs estado→evento
+| Servicio      | Carpeta              | Dónde corre                           | Qué hace                                                                                         | Datos                                  |
+| ------------- | -------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| Next          | `src/`               | Vercel                                | UI, login (next-auth) y firma del token con el que el navegador se autentica en el wss           | ninguno                                |
+| wss           | `wss/`, `wss-cli/`   | Coolify, una Application por ambiente | Tiempo real: salas, encuestas, Go, asistencia. Decide el plan del profe y el límite de sus salas | Redis (uno por ambiente); lee Postgres |
+| suscripciones | `suscripciones/`     | Coolify, una Application por ambiente | Recibe los webhooks de los proveedores de pago y mantiene las suscripciones; crea los checkouts  | Postgres                               |
+| IdP falso     | `scripts/idp-dev.ts` | solo desarrollo (compose o `idp:dev`) | Proveedor OIDC local que reemplaza a Google                                                      | ninguno                                |
 
-- **Comando** (pido algo y espero un resultado puntual) → usar **ack** de socket.io: `socket.emitWithAck` en cliente, helper `conAck` en server (`wss/middleware/error-handling.ts`), con envelope `Ack<T> = { ok, data } | { ok, error }`. Ej: `sala:crear` responde `{ idSala }`.
-- **Estado compartido** que el server empuja y varios observan → **evento/broadcast**. Ej: `salas:lista` a la room `profe:${email}` (refresca todas las pestañas del profe).
+Cada servicio con diseño propio lo documenta en su carpeta: [suscripciones](suscripciones/README.md), [salas](wss/salas/README.md).
 
-En general, si el emit espera respuesta, es un ack.
+### Next y WSS
 
-### Reconciliar estado en vivo vs. al reconectar
+La app Next (`src/`) y el server de tiempo real (`wss/`) corren en **instancias distintas** (en dev, Next con `bun dev` y el wss en docker compose o con `wss:dev`; en prod, dos deploys). Cada una tiene su propia memoria y su propio estado; las conexiones socket viven en el wss.
 
-Cuando un hecho puede enterarse un cliente de dos formas distintas —un evento en vivo empujado por el server mientras la pestaña está abierta, o una consulta de reconciliación al conectar/refrescar (ej. "¿tengo algo pendiente?")— las dos vías tienen que terminar en la **misma** pieza de estado, o la UI que depende de "cómo llegó el dato" en vez de "qué dice el dato" se rompe apenas alguien refresca en el momento equivocado.
+Toda interacción de tiempo real pasa por `socket.io`. El server (`wss/`) y el cliente (`wss-cli/`) son espejos: por cada handler de server hay uno de cliente, y los mensajes entre ambos se declaran en un contrato ([docs/contrato-wss.md](docs/contrato-wss.md)).
 
-### Stores globales (zustand) y navegación SPA
-
-Los stores son singletons **por pestaña** que sobreviven a la navegación entre rutas. Si un store guarda estado ligado a "la entidad activa" (ej: la config de la sala abierta), hay que **limpiarlo en el teardown** de la conexión/página; si no, la siguiente ruta lee el valor de la anterior antes de que llegue el fresco.
-
-### Autenticación (next-auth + IdP falso en dev)
+## Autenticación (next-auth + IdP falso en dev)
 
 El login lo maneja next-auth en `src/app/auth.ts`. La sesión es un JWT (stateless): no hay tabla de sesiones, el token _es_ la sesión. El WSS es un proceso aparte y no comparte esa sesión: valida su propio token (`wss/middleware/auth.ts`).
 
 El provider cambia según el entorno, pero el flujo es el mismo:
 
 - **Prod** → Google.
-- **Dev** → un **IdP OIDC falso** local (`npm run idp:dev`, en `scripts/idp-dev.ts`). Existe porque Google rechaza IPs de LAN, lo que impide probar el login real desde el celular. El IdP falso corre el flujo OIDC **completo y real** (la misma ruta de next-auth que usa Google en prod), pero acepta LAN y no requiere registrar ninguna app.
+- **Dev** → un **IdP OIDC falso** local, en `scripts/idp-dev.ts`: lo levanta el servicio `idp` de `docker compose` (puerto 3006) o `npm run idp:dev`. Existe porque Google rechaza IPs de LAN, lo que impide probar el login real desde el celular. El IdP falso corre el flujo OIDC **completo y real** (la misma ruta de next-auth que usa Google en prod), pero acepta LAN y no requiere registrar ninguna app.
+
+En dev, el login del profe y el del estudiante muestran un **selector de cuentas** del IdP, para ver la app como cada una:
+
+| Cuenta                | Para qué                                                                                |
+| --------------------- | --------------------------------------------------------------------------------------- |
+| `profe.test@fake.com` | La cuenta por defecto: la usan los tests y `idp:check`.                                 |
+| `admin.test@fake.com` | Admin del wss y de suscripciones, porque `.env.development` la trae en `POLLS_ADMINS`.  |
+| `ana@fake.com`        | Con `bun run suscripciones:sembrar`, profe con suscripción `activa` (plan `pro`).       |
+| `beto@fake.com`       | Con `bun run suscripciones:sembrar`, profe con suscripción `cancelada` (plan `gratis`). |
+| `caro@fake.com`       | Sin suscripción.                                                                        |
+
+Un `POLLS_ADMINS` en `.env.local` pisa al de `.env.development`: si lo definís, incluí ahí `admin.test@fake.com` para seguir usando esa cuenta de admin.
 
 Además, solo en dev, hay un provider de credenciales (`credencialesMock`) que fabrica una sesión sin pasar por OIDC; lo usa `loginFake` para los e2e que solo necesitan estar logueados.
 
-**`IDP_HOST`**: lo leen dos procesos que deben coincidir — el IdP falso (`idp:dev`), que lo setea como issuer, y la app (`auth.ts`), que arma el `issuer` que espera del provider. Por defecto `localhost`. Para probar por LAN (celular), pisarlo inline con la IP de la máquina en **ambos** procesos: `IDP_HOST=192.168.x.x npm run idp:dev` y `IDP_HOST=192.168.x.x npm run expose`.
+**`IDP_HOST`** e **`IDP_PUERTO`** (default `3006`): los leen dos procesos que deben coincidir — el IdP falso, que los usa como issuer, y la app (`auth.ts`), que arma el `issuer` que espera del provider. `IDP_HOST` es `localhost` en `.env.development`. Para probar por LAN (celular), pisarlo con la IP de la máquina en **ambos** procesos: el contenedor `idp` lee `.env.development` (cambiar ahí `IDP_HOST`, o correr `IDP_HOST=192.168.x.x npm run idp:dev` con el contenedor apagado) y Next con `IDP_HOST=192.168.x.x npm run expose`.
 
 Cómo se verifica el login:
 
@@ -50,47 +85,54 @@ Cómo se verifica el login:
 
 ## Setup
 
-- Correr un server redis. Puede ser standalone o con docker.
-- Correr `bun/npm i`
-- Correr el server con `bun/npm wss:dev`
+Requisitos: [bun](https://bun.sh) y Docker.
 
-- Agregar las variables locales necesarias:
+1. `bun i`
+2. Crear `.env.local` (ignorado por git) con el secreto de sesión de Next: `NEXTAUTH_SECRET=$(openssl rand -base64 32)`. El resto de las variables de desarrollo (secretos de los JWT, `POLLS_ADMINS`, `DATABASE_URL`, `IDP_HOST`...) ya están en `.env.development`, que se versiona; `.env.local` las pisa si hace falta.
+3. `docker compose up --build -d` levanta Redis, Postgres, el wss (`:3005`), suscripciones (`:3030`, migra la base al arrancar) y el IdP falso (`:3006`).
+4. `bun dev` levanta Next en `:3000`.
+5. Entrar a `/login` y elegir una cuenta del IdP (ver **Autenticación**).
 
-  - WSS_TOKEN_SECRET= $(`openssl rand -base64 32`) (`.env.development` trae un valor de desarrollo, así que con `wss:dev` y `dev` no hace falta setearla)
-  - POLLS_ADMINS= $un_mail
+Docker compose es solo para desarrollo; en producción cada servicio es una Application de Coolify (ver **Deploy y ambientes**).
 
-- Correr el proyecto next en otra terminal con `bun/npm dev`
-- Los tests e2e se corren con `bun/npm e2e`. Playwright levanta su propio stack (redis `:4379`, wss `:4005`, Next `:4000` con un build de e2e en `.next-e2e/`), así que no usa ni toca el entorno de desarrollo. `idp-login.spec.ts` levanta el IdP en `:3006`: correrlo con el IdP de desarrollo apagado.
-- Cada corrida buildea Next: `next build` reescribe `tsconfig.json` (agrega `.next-e2e/types`); descartar ese cambio antes de commitear.
+- Ver logs: `docker compose logs -f wss` (o `suscripciones`, `idp`).
+- Apagar todo: `docker compose down`. Redis es efímero a propósito; los datos de Postgres viven en un volumen que `down` no borra (`down -v` sí).
+- Los contenedores no tienen hot-reload: después de tocar `wss/`, `suscripciones/` o `scripts/idp-dev.ts`, `docker compose up --build -d` de nuevo (el IdP monta el repo, así que solo necesita `docker compose restart idp`).
+- **Con hot-reload:** dejar solo `docker compose up -d redis postgres` y correr el servicio a mano: `bun run wss:dev`, `bun run suscripciones:dev`, `bun run idp:dev`. Un servicio corriendo a mano y su contenedor usan el mismo puerto: se corre uno u otro.
+- Datos de prueba de suscripciones: `bun run suscripciones:sembrar`.
+- Los tests e2e se corren con `bun/npm e2e`. Playwright levanta su propio stack (redis `:4379`, wss `:4005`, IdP `:4006`, Next `:4000` con un build de e2e en `.next-e2e/`), así que no usa ni toca el entorno de desarrollo y convive con `idp:dev`.
+- Cada corrida buildea Next con su propio directorio de salida (`.next-e2e/`).
 - Los tests unitarios y de integración (`bun run test`, `bun run test:integracion`) usan un redis aparte en el puerto 6395 (`REDIS_PORT` en `.env.test`): `redis-server --port 6395`
 
 ### Variables de entorno
 
-Lista completa (más allá de las dos mínimas para levantar solo el wss, arriba). "Runtime" lee la variable en el proceso del server; "build-time" queda inlineado en el bundle del browser al buildear Next, así que un cambio requiere rebuild/redeploy, no solo reiniciar.
+Lista completa. "Runtime" lee la variable en el proceso del server; "build-time" queda inlineado en el bundle del browser al buildear Next, así que un cambio requiere rebuild/redeploy, no solo reiniciar. En desarrollo los valores no secretos viven en `.env.development`; los secretos propios (y lo que quieras pisar) van en `.env.local`.
 
-| Variable                                                          | Quién la lee                                                                       | Cuándo         | Para qué                                                                                                                                                                                                      |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `WSS_TOKEN_SECRET`                                                | Next (`src/server/token_wss.ts`, firma) y wss (`wss/middleware/auth.ts`, verifica) | runtime        | Secret del JWT de corta vida que autentica el socket contra el wss. Valor distinto del secreto de sesión (`NEXTAUTH_SECRET`/`AUTH_SECRET`). Obligatoria: sin valor, el wss no arranca y el token no se firma. |
-| `NEXTAUTH_SECRET` / `AUTH_SECRET`                                 | Next, internamente (Auth.js)                                                       | runtime        | Firma la cookie de sesión del navegador. `AUTH_SECRET` es el nombre nuevo de Auth.js v5; si no está seteado, cae a `NEXTAUTH_SECRET`. No lo usa el wss.                                                       |
-| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`                           | Next (`src/server/google/cliente.ts`, provider de login y cliente de Drive)        | runtime        | Credenciales de la app OAuth de Google.                                                                                                                                                                       |
-| `POLLS_ADMINS`                                                    | wss (`wss/middleware/auth.ts`)                                                     | runtime        | Emails con rol admin en el wss, separados por coma.                                                                                                                                                           |
-| `NEXT_PUBLIC_HOST`                                                | wss (`wss/salas/app.ts`), pese al nombre                                           | runtime        | Host que se antepone al armar el `link` de una sala nueva (queda guardado en Redis al crearla, no se recalcula después).                                                                                      |
-| `NEXT_PUBLIC_ENCUESTA_HOST`                                       | Next, client-side (`wss-cli/utils-socket-wss.ts`)                                  | **build-time** | Host del wss al que se conecta el cliente de socket.io desde el browser.                                                                                                                                      |
-| `IDP_HOST`                                                        | Next + `scripts/idp-dev.ts`                                                        | runtime        | Ver sección **Autenticación** más arriba (login por LAN).                                                                                                                                                     |
-| `APP_HOST`                                                        | `scripts/check-idp-login.ts`                                                       | runtime        | Solo para el chequeo manual de login, no para correr la app.                                                                                                                                                  |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_USERNAME` / `REDIS_PASSWORD` | wss (`wss/redis.ts`)                                                               | runtime        | Conexión a Redis. Host/puerto por default apuntan a `127.0.0.1:6379` (sin auth) si no están seteadas — para local alcanza con tener un Redis corriendo ahí, no hace falta setear nada.                        |
-| `PORT`                                                            | wss (`wss/server.ts`)                                                              | runtime        | Puerto del server de wss, default `3005`.                                                                                                                                                                     |
+| Variable                                                          | Quién la lee                                                                                      | Cuándo         | Para qué                                                                                                                                                                                                      |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `WSS_TOKEN_SECRET`                                                | Next (`src/server/token_wss.ts`, firma) y wss (`wss/middleware/auth.ts`, verifica)                | runtime        | Secret del JWT de corta vida que autentica el socket contra el wss. Valor distinto del secreto de sesión (`NEXTAUTH_SECRET`/`AUTH_SECRET`). Obligatoria: sin valor, el wss no arranca y el token no se firma. |
+| `WSS_SUSCRIPCIONES_SECRET`                                        | wss (`wss/suscripciones/cliente.ts`, firma) y suscripciones (`suscripciones/server.ts`, verifica) | runtime        | Secret del JWT de 1 minuto entre el wss y el servicio de suscripciones. Distinto de `WSS_TOKEN_SECRET`; mismo valor en el wss y el servicio de un ambiente. Obligatoria en el servicio.                       |
+| `SUSCRIPCIONES_URL`                                               | wss (`wss/suscripciones/cliente.ts`)                                                              | runtime        | Dónde el wss alcanza al servicio de suscripciones. En compose, `http://suscripciones:3030`.                                                                                                                   |
+| `DATABASE_URL`                                                    | suscripciones (`db/`, `migrar.ts`, drizzle-kit) y wss (`wss/suscripciones/`)                      | runtime        | Postgres de suscripciones. Sin ella el wss trata a todos como plan `gratis` sin consultar la base; el servicio no arranca.                                                                                    |
+| `NEXTAUTH_SECRET` / `AUTH_SECRET`                                 | Next, internamente (Auth.js)                                                                      | runtime        | Firma la cookie de sesión del navegador. `AUTH_SECRET` es el nombre nuevo de Auth.js v5; si no está seteado, cae a `NEXTAUTH_SECRET`. No lo usa el wss.                                                       |
+| `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`                           | Next (`src/server/google/cliente.ts`, provider de login y cliente de Drive)                       | runtime        | Credenciales de la app OAuth de Google.                                                                                                                                                                       |
+| `POLLS_ADMINS`                                                    | wss (`wss/middleware/auth.ts`) y suscripciones (`suscripciones/server.ts`)                        | runtime        | Emails con rol admin, separados por coma. Los admins tienen plan `pro` y pueden usar `/toggle` de suscripciones.                                                                                              |
+| `NEXT_PUBLIC_HOST`                                                | wss (`wss/salas/app.ts`), pese al nombre                                                          | runtime        | Host que se antepone al armar el `link` de una sala nueva (queda guardado en Redis al crearla, no se recalcula después).                                                                                      |
+| `NEXT_PUBLIC_ENCUESTA_HOST`                                       | Next, client-side (`wss-cli/utils-socket-wss.ts`)                                                 | **build-time** | Host del wss al que se conecta el cliente de socket.io desde el browser.                                                                                                                                      |
+| `IDP_HOST` / `IDP_PUERTO`                                         | Next (`src/app/auth.ts`) + `scripts/idp-dev.ts`; `IDP_PUERTO` también Playwright                  | runtime        | Issuer del IdP falso de desarrollo (`IDP_PUERTO`, default `3006`). Ver sección **Autenticación** (login por LAN).                                                                                             |
+| `APP_HOST`                                                        | `scripts/check-idp-login.ts`                                                                      | runtime        | Solo para el chequeo manual de login, no para correr la app.                                                                                                                                                  |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_USERNAME` / `REDIS_PASSWORD` | wss (`wss/redis.ts`)                                                                              | runtime        | Conexión a Redis. Host/puerto por default apuntan a `127.0.0.1:6379` (sin auth) si no están seteadas — para local alcanza con tener un Redis corriendo ahí, no hace falta setear nada.                        |
+| `PORT`                                                            | wss (`wss/server.ts`) y suscripciones (`suscripciones/server.ts`)                                 | runtime        | Puerto del server: `3005` en el wss, `3030` en suscripciones (defaults).                                                                                                                                      |
 
-### WSS con Docker (alternativa a los dos pasos de arriba)
+### Postgres (Drizzle)
 
-En vez de correr Redis y el server de WSS a mano, `docker-compose.yml` levanta los dos juntos (usa las variables de `.env.local`, así que necesita la variable obligatoria del wss de la tabla de arriba (`WSS_TOKEN_SECRET`) más `NEXTAUTH_SECRET`/`POLLS_ADMINS` ya seteadas ahí):
+Postgres 18 corre en `docker compose` con datos persistentes en un volumen. Queda en `localhost:5433` y `.env.development` ya trae el `DATABASE_URL` correspondiente. Hoy guarda solo las suscripciones; el diseño está en [suscripciones/README.md](suscripciones/README.md).
 
-- Levantar todo: `docker compose up --build -d`
-- Ver logs: `docker compose logs -f wss`
-- Apagar todo (y borrar los datos de Redis de la prueba, es efímero a propósito): `docker compose down`
-- Después de tocar código en `wss/`, hay que reconstruir la imagen: `docker compose up --build -d` de nuevo (no tiene hot-reload)
-
-El server queda en `localhost:3005`, igual que `wss:dev` — el resto del setup (correr Next en otra terminal) es igual.
+- Levantar solo la DB: `docker compose up -d postgres`
+- Schema en `suscripciones/db/schema.ts`; migraciones SQL en `suscripciones/drizzle/` (se versionan)
+- Generar una migración tras tocar el schema: `bun run db:generate`
+- Aplicarla desde el host: `bun run db:migrate` (usa `DATABASE_URL` del entorno si está seteada, si no la de `.env.development`). El contenedor de suscripciones las aplica solo al arrancar.
+- Explorar datos: `bun run db:studio`
 
 ## Datos personales y retención
 
@@ -119,41 +161,8 @@ El wss corre como dos Applications de Coolify independientes, ambas construidas 
 | Producción  | `main`    | `ws.ludidactas.com`          | `redis-production` |
 | Staging     | `staging` | `wss.staging.ludidactas.com` | `redis-staging`    |
 
-Cada Application tiene seteadas sus propias `PORT`, `REDIS_HOST`/`REDIS_PORT`/`REDIS_USERNAME`/`REDIS_PASSWORD`, y los secrets de auth (mismos nombres que en local, ver sección **Setup**) — con valores independientes por ambiente.
+Cada Application del wss tiene seteadas sus propias `PORT`, `REDIS_HOST`/`REDIS_PORT`/`REDIS_USERNAME`/`REDIS_PASSWORD`, `DATABASE_URL`, `SUSCRIPCIONES_URL`, `WSS_SUSCRIPCIONES_SECRET` y los secrets de auth (mismos nombres que en local, ver la tabla de variables de entorno) — con valores independientes por ambiente.
 
-Ambas Applications tienen auto-deploy activado (`Deploy on push` vía webhook): un push a `main` o a `staging` redeploya sola la Application correspondiente, sin acción manual en Coolify.
+**Suscripciones (`suscripciones/`)** corre como una Application más de Coolify por ambiente, construida desde `suscripciones/Dockerfile`, con su propio Postgres gestionado por Coolify; aplica sus migraciones al arrancar. Variables y ruteo: [suscripciones/README.md](suscripciones/README.md#deploy).
 
-### WSS con Docker (alternativa a los dos pasos de arriba)
-
-En vez de correr Redis y el server de WSS a mano, `docker-compose.yml` levanta los dos juntos (usa las variables de `.env.local`, así que necesita la variable obligatoria del wss de la tabla de arriba (`WSS_TOKEN_SECRET`) más `NEXTAUTH_SECRET`/`POLLS_ADMINS` ya seteadas ahí):
-
-- Levantar todo: `docker compose up --build -d`
-- Ver logs: `docker compose logs -f wss`
-- Apagar todo (y borrar los datos de Redis de la prueba, es efímero a propósito): `docker compose down`
-- Después de tocar código en `wss/`, hay que reconstruir la imagen: `docker compose up --build -d` de nuevo (no tiene hot-reload)
-
-El server queda en `localhost:3005`, igual que `wss:dev` — el resto del setup (correr Next en otra terminal) es igual.
-
-## Checkear
-
-https://www.svgator.com/
-https://react-typescript-cheatsheet.netlify.app
-https://react-hook-form.com
-https://github.com/7PH/powerglitch
-
-### Línea para gifear un grupo de imágenes png:
-
-ffmpeg -framerate 4 -i logo%d.png -vf "format=rgba,split[s0][s1];[s0]palettegen=reserve_transparent=on:transparency_color=ffffff[p];[s1][p]paletteuse" -loop 0 logo.gif
-
-Reemplazar `logo` con lo que corresponda
-
-## CLS - Cumulative Layout Shift
-
-Para cualquier elemento que se resuelve de forma asíncrona (imagen, fuente, dato remoto), el espacio que reserva en el primer render tiene que coincidir con el espacio que va a ocupar una vez resuelto.
-
-Para imágenes puntualmente, el checklist es:
-
-- `width/height` (o fill + contenedor con tamaño fijo) tienen que reflejar la proporción real del archivo — son los que le dicen al navegador qué aspect-ratio reservar antes de que llegue un solo byte de la imagen.
-- Si el CSS fuerza una sola dimensión (w-_ sin h-_), agregar h-auto (o viceversa) para que la otra se calcule proporcionalmente en vez de quedar en un valor por defecto inconsistente.
-
-(hoy aprendí)
+Todas las Applications tienen auto-deploy activado (`Deploy on push` vía webhook): un push a `main` o a `staging` redeploya sola la Application correspondiente, sin acción manual en Coolify.

@@ -1,10 +1,19 @@
 import { defineConfig, devices } from '@playwright/test'
+import { loadEnvConfig } from '@next/env'
+
+// El stack hereda las variables de desarrollo (`.env.development` y `.env.local`): `next start` no lee
+// `.env.development`, y sin ellas el token del wss no se firma.
+loadEnvConfig(process.cwd(), true)
 
 // Stack aislado de e2e: redis, wss y Next propios en puertos distintos a los de desarrollo,
 // para que los tests no toquen los datos ni la carga del entorno local.
 const PUERTO_WEB = 4000
 const PUERTO_WSS = 4005
 const PUERTO_REDIS = 4379
+// El IdP falso de `idp-login.spec.ts`. Fuera de 3006 para convivir con `idp:dev`/el contenedor `idp`.
+const PUERTO_IDP = 4006
+// Next (webServer) y el spec (worker) leen el mismo valor.
+process.env.IDP_PUERTO = String(PUERTO_IDP)
 
 const envStack = {
   ...process.env,
@@ -18,6 +27,8 @@ const envStack = {
   NEXT_DIST_DIR: '.next-e2e',
   E2E_BUILD: '1',
   IDP_HOST: 'localhost',
+  // Sin base: el wss de e2e trata a todos como plan `gratis` y no toca el Postgres de desarrollo.
+  DATABASE_URL: '',
   NEXT_TELEMETRY_DISABLED: '1',
 }
 

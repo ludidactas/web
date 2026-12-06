@@ -5,6 +5,7 @@ import { esSocketEstudiante, esSocketProfe } from './middleware/roles'
 import type { SocketConSesion } from './middleware/session'
 import { handlersEncuestasEstudiante, handlersEncuestasOverlay } from './polls/handlers'
 import { handlersAdmin, handlersGestionSalasProfe, handlersSalaEstudiante, handlersSalaPublico } from './salas/handlers'
+import { handlersSuscripcionesProfe } from './suscripciones/handlers'
 import { RolSala } from './validators/auth'
 
 /** Lo que corre una vez registrados los comandos de todos los grupos de la conexión (I/O de arranque). */
@@ -41,7 +42,8 @@ function gruposDe(socket: SocketConSesion): Grupo[] {
 
   // Profe: sesión de profe válida. Las encuestas y Go se cablean al abrir una sala
   // (`handlersGestionSalasProfe` → `handlersSalaActivaProfe`).
-  if (esSocketProfe(socket)) return [() => handlersGestionSalasProfe(socket)]
+  if (esSocketProfe(socket))
+    return [() => handlersGestionSalasProfe(socket), () => handlersSuscripcionesProfe(socket)]
 
   // Admin: sesión de admin válida.
   return [() => handlersAdmin(socket)]

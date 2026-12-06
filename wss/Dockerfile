@@ -11,6 +11,8 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY tsconfig.json ./
 COPY wss ./wss
+# `wss/suscripciones/planes.ts` lee las suscripciones con el schema de Drizzle del servicio.
+COPY suscripciones/db ./suscripciones/db
 # El wss importa lógica de Go vía el alias `@/` (tsconfig → src/). Solo se copian los .ts de
 # lógica pura: el glob deja afuera los .tsx (React) y .dockerignore los tests.
 COPY src/lib/go/*.ts ./src/lib/go/

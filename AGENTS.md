@@ -84,6 +84,26 @@ no es un documento que se escribe una vez y se congela.
   el input del FE ya lo rechazó visualmente — pero un límite que solo vive en el FE no protege contra
   quien pega directo al server. Van los dos, y valen tests de cada capa por separado.
 
+## Arquitectura: Next, WSS y estado en el cliente
+
+- **La lógica de tiempo real vive en el wss.** Las Server Actions corren en la instancia de Next, y los
+  sockets y su estado viven en el wss: una action no ve las conexiones, y además el viaje por EEUU suma
+  latencia a una clase que se da en Rosario. Todo lo que necesita las conexiones va por socket.io, declarado
+  en el contrato (`docs/contrato-wss.md`).
+- **Un comando que espera resultado es un ack; el estado compartido es un evento.** Un comando (pido algo
+  y espero un resultado puntual) se declara con `comandoAck` y el cliente usa `cmd.pedir`, con envelope
+  `Ack<T> = { ok, data } | { ok, error }` (ej. `sala:crear` responde `{ idSala }`). El estado que el
+  server empuja y varios observan va como evento/broadcast (ej. `salas:lista` a la room `profe:${email}`,
+  que refresca todas las pestañas del profe). Si el emit espera respuesta, es un ack.
+- **Un hecho que el cliente puede enterarse por dos vías termina en la misma pieza de estado.** Las dos
+  vías son el evento en vivo que empuja el server con la pestaña abierta y la consulta de reconciliación al
+  conectar o refrescar (ej. "¿tengo algo pendiente?"). Con una sola pieza de estado, la UI depende de qué
+  dice el dato y no de cómo llegó; si no, se rompe cuando alguien refresca en el momento justo.
+- **Los stores de zustand son singletons por pestaña y sobreviven a la navegación entre rutas.** Un store
+  que guarda estado ligado a la entidad activa (ej. la config de la sala abierta) se limpia en el teardown
+  de la conexión o la página; así la ruta siguiente no lee el valor de la anterior antes de que llegue el
+  fresco.
+
 ## Verificación de cambios de UI
 
 - **Los cambios de FE se verifican en un navegador real, no solo leyendo el JSX.** Un bug de "input
@@ -115,6 +135,8 @@ no es un documento que se escribe una vez y se congela.
 - Scripts de verificación descartables van al scratchpad de la sesión, o se crean y se borran en el
   mismo turno si tienen que vivir dentro del repo (rutas de preview, tests de debug) — nunca quedan en
   el working tree al terminar.
+- `next build` (y por lo tanto `bun e2e`) reescribe `tsconfig.json` agregando `.next-e2e/types`: ese cambio
+  se descarta con `git checkout tsconfig.json` antes de commitear.
 - Antes de reportar una tarea como terminada: `git status` limpio de esos residuos, suite de tests
   corrida más de una vez si algo tocó concurrencia/estado compartido (una sola corrida en verde no
   descarta un flake real — ver el bug de evaluación duplicada, que solo aparecía en algunos runs hasta

@@ -37,6 +37,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog'
 import { useConexionProfe } from '@/wss-cli/providers/wss-profe-context'
+import { useConsulta } from '@/components/hooks/use-consulta'
 import { NavLink } from '@/components/navegacion/nav-link'
 import { track } from '@/lib/analytics'
 import { storeSalas } from '@/wss-cli/stores/salas-store'
@@ -220,8 +221,25 @@ function FormCrearSala() {
   )
 }
 
+/** Plan del profe y su límite de salas; se monta con la conexión lista, porque el plan se pide al wss. */
+function PlanCuenta() {
+  const { pedirPlan } = useConexionProfe()
+  const { data: plan, error } = useConsulta(pedirPlan)
+
+  if (error) return <p className="text-sm text-red-600">{error}</p>
+  if (!plan) return null
+  const titulo = plan.id === 'pro' ? 'Suscripción activa' : 'Plan gratuito'
+  return (
+    <div className="flex flex-col gap-1 border-t pt-3">
+      <p className="font-semibold">{titulo}</p>
+      <p className="text-muted-foreground text-sm">Podés crear hasta {plan.maxSalas} salas.</p>
+    </div>
+  )
+}
+
 function Cuenta() {
   const { data: session } = useSession()
+  const { estado } = useConexionProfe()
   const user = session?.user
 
   return (
@@ -239,6 +257,7 @@ function Cuenta() {
               <p className="text-muted-foreground text-sm">{user.email}</p>
             </div>
           </div>
+          {estado === StatusDeConexion.Conectado && <PlanCuenta />}
         </div>
       ) : (
         <p className="text-muted-foreground m-20">No hay sesión activa.</p>

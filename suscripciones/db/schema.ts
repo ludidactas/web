@@ -1,5 +1,5 @@
-// Tablas de Drizzle. `bun run db:generate` genera las migraciones SQL en ./drizzle.
-// Diseño de la suscripción: ver `suscripciones/README.md`.
+// Tablas de Drizzle. `bun run db:generate` genera las migraciones SQL en ./suscripciones/drizzle.
+// Diseño de la suscripción: ver `README.md`.
 import { index, integer, jsonb, pgEnum, pgTable, text, timestamp, unique } from 'drizzle-orm/pg-core'
 
 /** Estados normalizados: cada proveedor traduce los suyos a estos en su adaptador. */

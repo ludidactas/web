@@ -14,6 +14,8 @@
     "expose": "next dev -H 0.0.0.0",
     "idp:dev": "bun run scripts/idp-dev.ts",
     "idp:check": "bun run scripts/check-idp-login.ts",
+    "suscripciones:sembrar": "bun --env-file=.env.development suscripciones/sembrar.ts",
+    "suscripciones:dev": "bun --env-file=.env.development --env-file=.env.local --watch suscripciones/server.ts",
     "wss:start": "bun run wss/server.ts",
     "wss:dev": "NODE_ENV=development nodemon --watch wss --exec bun run wss/server.ts",
     "wss:server": "bun i && pm2 delete wss; pm2 start ecosystem.config.js",
@@ -25,9 +27,9 @@
     "images:optimize": "bun run scripts/optimize-images.ts",
     "test": "bun test src wss",
     "test:integracion": "bun test --isolate integracion",
-    "db:generate": "bun --env-file=.env.development --bun drizzle-kit generate",
-    "db:migrate": "bun --env-file=.env.development --bun drizzle-kit migrate",
-    "db:studio": "bun --env-file=.env.development --bun drizzle-kit studio"
+    "db:generate": "bun --env-file=.env.development --bun drizzle-kit generate --config suscripciones/drizzle.config.ts",
+    "db:migrate": "bun --env-file=.env.development --bun drizzle-kit migrate --config suscripciones/drizzle.config.ts",
+    "db:studio": "bun --env-file=.env.development --bun drizzle-kit studio --config suscripciones/drizzle.config.ts"
   },
   "dependencies": {
     "@googleapis/drive": "^21.0.0",

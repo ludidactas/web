@@ -41,5 +41,21 @@ services:
       postgres:
         condition: service_healthy
 
+  suscripciones:
+    build:
+      context: .
+      dockerfile: suscripciones/Dockerfile
+    env_file:
+      - .env.development
+      - .env.local
+    environment:
+      - DATABASE_URL=postgres://ludidactas:ludidactas@postgres:5432/ludidactas
+      - PORT=3030
+    ports:
+      - '3030:3030'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres-data:

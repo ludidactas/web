@@ -1,4 +1,9 @@
 import { defineConfig, devices } from '@playwright/test'
+import { loadEnvConfig } from '@next/env'
+
+// El stack hereda las variables de desarrollo (`.env.development` y `.env.local`): `next start` no lee
+// `.env.development`, y sin ellas el token del wss no se firma.
+loadEnvConfig(process.cwd(), true)
 
 // Stack aislado de e2e: redis, wss y Next propios en puertos distintos a los de desarrollo,
 // para que los tests no toquen los datos ni la carga del entorno local.
@@ -22,6 +27,8 @@ const envStack = {
   NEXT_DIST_DIR: '.next-e2e',
   E2E_BUILD: '1',
   IDP_HOST: 'localhost',
+  // Sin base: el wss de e2e trata a todos como plan `gratis` y no toca el Postgres de desarrollo.
+  DATABASE_URL: '',
   NEXT_TELEMETRY_DISABLED: '1',
 }
 

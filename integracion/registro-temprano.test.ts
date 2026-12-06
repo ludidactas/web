@@ -6,7 +6,7 @@ const PUERTO = 3917
 process.env.PORT = String(PUERTO)
 // Solo el login de profe/admin las usa; el server las exige al arrancar.
 process.env.NEXTAUTH_SECRET ??= 'secreto-de-test'
-process.env.POLLS_ADMINS ??= 'admin@test.com'
+process.env.WSS_ADMINS ??= 'admin@test.com'
 
 const redis = (await import('../wss/redis')).default
 const { guardarSala, borrarSala } = await import('../wss/salas/db')

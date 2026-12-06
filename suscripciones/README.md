@@ -25,7 +25,7 @@ el plan correspondiente. Primer proveedor: Mercado Pago (POC). Proveedor para es
 El profe nunca "valida" nada: no vuelve a una página de éxito que confirme el pago. El estado lo decide el
 webhook, no el redirect del navegador.
 
-Los admins (`POLLS_ADMINS`) tienen plan `pro` sin suscripción, y en `/suscripciones` pueden activar y cancelar
+Los admins (`WSS_ADMINS`) tienen plan `pro` sin suscripción, y en `/suscripciones` pueden activar y cancelar
 la suya para probar el flujo.
 
 ## Cómo está construido
@@ -75,7 +75,7 @@ src/app/(herramientas)/suscripciones/    página del POC (botón de admin)
 
 ### Plan
 
-`getPlanDeProfe` devuelve `pro` (10 salas) para quien figura en `POLLS_ADMINS` y para quien tiene una
+`getPlanDeProfe` devuelve `pro` (10 salas) para quien figura en `WSS_ADMINS` y para quien tiene una
 suscripción `activa` con `vence_en` vacío o futuro; `gratis` (2 salas) en cualquier otro caso. Si Postgres no
 responde, el profe queda en `gratis` y el error se loguea: la caída de la base no impide operar el resto del
 wss.
@@ -194,7 +194,7 @@ con el contexto en la raíz del repo, y su propio Postgres gestionado por Coolif
 - `DATABASE_URL`, `PORT` (default `3030`).
 - `WSS_SUSCRIPCIONES_SECRET`: el mismo valor que el wss del mismo ambiente, distinto del de los otros
   ambientes y de `WSS_TOKEN_SECRET`.
-- `POLLS_ADMINS`: quién puede usar `/toggle`.
+- `WSS_ADMINS`: quién puede usar `/toggle`.
 
 El wss del ambiente necesita `DATABASE_URL`, `SUSCRIPCIONES_URL` y el mismo `WSS_SUSCRIPCIONES_SECRET`. Sin
 `DATABASE_URL`, el wss trata a todos como `gratis` sin consultar la base.
@@ -207,7 +207,7 @@ El wss del ambiente necesita `DATABASE_URL`, `SUSCRIPCIONES_URL` y el mismo `WSS
 - **Hay dos secretos distintos**: `WSS_TOKEN_SECRET` (Next ↔ wss) y `WSS_SUSCRIPCIONES_SECRET` (wss ↔
   servicio). Un token de uno no vale para el otro: la audiencia y el secreto difieren.
 - **El botón de admin se valida en dos capas:** el wss (`suscripcion:alternar`) y el servicio (`/toggle`)
-  comprueban `POLLS_ADMINS`. `puedeAlternar` en `suscripcion:estado` solo desactiva el botón.
+  comprueban `WSS_ADMINS`. `puedeAlternar` en `suscripcion:estado` solo desactiva el botón.
 - **Una cuenta no admin con plan `pro` sale de `bun run suscripciones:sembrar`** (`ana@fake.com` activa,
   `beto@fake.com` cancelada): un no admin no puede suscribirse desde la UI hasta tener el checkout.
 - **El contenedor `suscripciones` y `bun run suscripciones:dev` usan el mismo puerto (3030).** Se corre uno

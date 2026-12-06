@@ -19,7 +19,7 @@ const PLAN_GRATIS: Plan = { id: 'gratis', maxSalas: 2 }
 const PLAN_PRO: Plan = { id: 'pro', maxSalas: 10 }
 
 /**
- * Plan del profe: `pro` para quien figura en `POLLS_ADMINS` (con o sin suscripción) y para quien tiene una
+ * Plan del profe: `pro` para quien figura en `WSS_ADMINS` (con o sin suscripción) y para quien tiene una
  * suscripción `activa` no vencida; `gratis` en cualquier otro caso. Se lee de Postgres en cada llamada (una búsqueda por clave primaria,
  * solo al crear una sala o pedir el plan, no al conectar estudiantes): un cambio de suscripción rige al
  * instante, sin invalidar nada. Si Postgres no responde, el profe queda en `gratis` y el error se loguea:

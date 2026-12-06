@@ -4,7 +4,7 @@ export default auth((req) => {
   const { pathname } = req.nextUrl
 
   // De momento solo /salas neceista sesión. Eventualmente ampliamos.
-  const requiereAuth = pathname.startsWith('/salas')
+  const requiereAuth = pathname.startsWith('/salas') || pathname.startsWith('/suscripciones')
 
   if (requiereAuth && !req.auth) {
     const loginUrl = new URL('/login', req.nextUrl.origin)

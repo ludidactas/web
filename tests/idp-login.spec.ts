@@ -18,9 +18,9 @@ test.beforeAll(async () => {
   idp.service.on(Events.BeforeTokenSigning, (token) => {
     Object.assign(token.payload, { sub: 'test', name: 'Test', email: 'test@fake.com' })
   })
-  // Puerto 3006 y host localhost: es el issuer que espera el provider `idp-dev`
-  // (con IDP_HOST=localhost). En CI/local alcanza con localhost, no hace falta LAN.
-  await idp.start(3006, 'localhost')
+  // Puerto `IDP_PUERTO` (ver playwright.config.ts) y host localhost: es el issuer que espera el provider
+  // `idp-dev` (con IDP_HOST=localhost). En CI/local alcanza con localhost, no hace falta LAN.
+  await idp.start(Number(process.env.IDP_PUERTO), 'localhost')
 })
 
 test.afterAll(async () => {

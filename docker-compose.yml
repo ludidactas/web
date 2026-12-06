@@ -43,7 +43,6 @@ services:
       postgres:
         condition: service_healthy
 
-
   suscripciones:
     build:
       context: .
@@ -59,6 +58,20 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  # IdP OIDC falso de desarrollo (`scripts/idp-dev.ts`). `oauth2-mock-server` es devDependency, así que no
+  # entra en las imágenes de los servicios: corre sobre el repo montado. Lee `IDP_HOST` de `.env.development`,
+  # el mismo archivo que usa Next, para que ambos acuerden el issuer.
+  idp:
+    image: oven/bun:1.2.19-slim
+    working_dir: /app
+    volumes:
+      - .:/app:ro
+    env_file:
+      - .env.development
+    command: ['bun', 'run', 'scripts/idp-dev.ts']
+    ports:
+      - '3006:3006'
 
 volumes:
   postgres-data:

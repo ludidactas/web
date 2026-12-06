@@ -5,6 +5,10 @@ import { defineConfig, devices } from '@playwright/test'
 const PUERTO_WEB = 4000
 const PUERTO_WSS = 4005
 const PUERTO_REDIS = 4379
+// El IdP falso de `idp-login.spec.ts`. Fuera de 3006 para convivir con `idp:dev`/el contenedor `idp`.
+const PUERTO_IDP = 4006
+// Next (webServer) y el spec (worker) leen el mismo valor.
+process.env.IDP_PUERTO = String(PUERTO_IDP)
 
 const envStack = {
   ...process.env,

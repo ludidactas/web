@@ -9,7 +9,10 @@ import { AUTORIZACION } from '@/lib/google/autorizacion'
  * (ese gate solo aplica más adelante, en las rutas que efectivamente usan Drive).
  */
 export async function accionSignIn(redirectTo: string) {
-  await signIn(proveedorLogin, { redirectTo }, AUTORIZACION.conDrive)
+  // En dev el IdP falso ofrece su selector de cuentas (admin, estudiantes...) para ver la app como cada una.
+  // Con Google no se pide: sería un selector en cada login de producción.
+  const selectorDeCuentas: Record<string, string> = proveedorLogin === 'idp-dev' ? { prompt: 'select_account' } : {}
+  await signIn(proveedorLogin, { redirectTo }, { ...AUTORIZACION.conDrive, ...selectorDeCuentas })
 }
 
 export async function accionSignOut() {

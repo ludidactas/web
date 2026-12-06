@@ -39,7 +39,7 @@ function idpDev(): OIDCConfig<Record<string, string>> {
     id: 'idp-dev',
     name: 'IdP de desarrollo',
     type: 'oidc',
-    issuer: `http://${process.env.IDP_HOST}:3006`,
+    issuer: `http://${process.env.IDP_HOST}:${process.env.IDP_PUERTO ?? 3006}`,
     clientId: 'ludidactas-dev',
     clientSecret: 'ludidactas-dev',
   }

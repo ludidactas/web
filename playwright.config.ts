@@ -12,7 +12,7 @@ const envStack = {
   REDIS_HOST: '127.0.0.1',
   REDIS_PORT: String(PUERTO_REDIS),
   PORT: String(PUERTO_WSS),
-  NEXT_PUBLIC_ENCUESTA_HOST: `http://localhost:${PUERTO_WSS}`,
+  NEXT_PUBLIC_WSS_HOST: `http://localhost:${PUERTO_WSS}`,
   NEXTAUTH_URL: `http://localhost:${PUERTO_WEB}`,
   AUTH_URL: `http://localhost:${PUERTO_WEB}`,
   NEXT_DIST_DIR: '.next-e2e',

@@ -13,7 +13,7 @@ export default function ContenidoDesafios({ desafios }: { desafios: Desafio[] })
             className="w-24 h-auto md:w-[300px]"
             width={583}
             height={356}
-            src={'/desafios/JornadasLogo.png'}
+            src={'/desafios/JornadasLogo.webp'}
             alt="Logo Jornadas de Recreación"
           />
           <Title

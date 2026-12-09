@@ -2,9 +2,11 @@
 
 import { nombreSplit } from '@/lib/utils'
 import HeaderSala from '../../header-sala'
+import { TabsSalaEstudiante } from '../../tabs-sala-estudiante'
 import LdGo from '@/components/custom/ld-go'
 import { BtnAuth } from '@/components/ui/btn-auth'
 import { useLoginSalaEstudiante } from '@/wss-cli/providers/wss-estudiante-login-context'
+import { storeGo } from '@/wss-cli/stores/go-store'
 import GoEstudiante from './go-estudiante'
 import { BannerSalaEstudiante } from '../../banner-sala-estudiante'
 import { Icon } from '@iconify/react/dist/iconify.js'
@@ -18,7 +20,11 @@ import { Icon } from '@iconify/react/dist/iconify.js'
  * Esta página solo se monta una vez que ya está `ingresado`.
  */
 export default function GoEstudiantePage({ idSala }: { idSala: string }) {
-  const { dni, nombre, setIngresado } = useLoginSalaEstudiante({ idSala })
+  const { nombre, setIngresado } = useLoginSalaEstudiante({ idSala })
+
+  // El server devuelve por `go:identidad` el id opaco de esta sala; con eso comparamos "soy negro/blanco"
+  // contra `partida.negro/blanco.id` (el dni/nombre no viajan en los eventos de Go).
+  const miId = storeGo((s) => s.miId) ?? ''
 
   const btnLogoutAnonimo = (
     <BtnAuth
@@ -27,13 +33,9 @@ export default function GoEstudiantePage({ idSala }: { idSala: string }) {
         setIngresado(false)
       }}
     >
-     <Icon className='w-8 h-8' icon={"hugeicons:logout-01"}/>
+      <Icon className="w-8 h-8" icon={'hugeicons:logout-01'} />
     </BtnAuth>
   )
-
-  // El server resuelve el userId como el dni (salas por DNI) o el nombre (salas por Nombre); lo
-  // replicamos acá para poder comparar "soy negro/blanco" contra `partida.negro/blanco.userId`.
-  const userId = dni || nombre || ''
 
   return (
     <div className="min-h-screen w-full mx-auto flex flex-col gap-4 sm:gap-8 items-center">
@@ -48,8 +50,10 @@ export default function GoEstudiantePage({ idSala }: { idSala: string }) {
             subtitulo="Sumérgete en el mundo del Go!"
             // aviso={<AvisoInvitado />}
           />
+          {/* -mx-2 compensa el p-2 del contenedor: en mobile las tabs van de borde a borde. */}
+          <TabsSalaEstudiante idSala={idSala} actual="go" className="-mx-2" />
 
-          <GoEstudiante userId={userId} />
+          <GoEstudiante miId={miId} />
         </div>
       </div>
     </div>

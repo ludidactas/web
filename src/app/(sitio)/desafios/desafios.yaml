@@ -2,18 +2,18 @@ desafios:
   - numero: 1
     nombre: "Manzana"
     descripcion: "Vamos con un primer desafio de movimiento simple. El gatito quiere llegar hasta la manzana, peeeeero..."
-    imagenUrl: "/desafios/1.png"
+    imagenUrl: "/desafios/1.webp"
     previewUrl: "https://scratch.mit.edu/projects/1323777300/"
     pistas:
       - "Para este desafio, solo usamos bloques de eventos (amarillo) y movimiento (azul). Fijate que el gatito puede moverse en todas las direcciones excepto en una, ¿que crees que está faltando?"
       - "Cada coordenada te dice para dónde moverte: el punto (0,0) es el centro, de donde parte todo. Si X es positivo vas a la derecha, si es negativo vas a la izquierda. Si Y es positivo el gatito irá hacia arriba, si es negativo irá hacia abajo. "
-      - "/desafios/1Pista.png" 
+      - "/desafios/1Pista.webp" 
     solucionUrl: "https://scratch.mit.edu/projects/1352195017/"
   
   - numero: 2
     nombre: "Manzana II"
     descripcion: "Aquí tenemos un desafío muy similar al anterior. Además le sumamos que descubras cómo hacer que el gatito exprese correctamente sus acciones"
-    imagenUrl: "/desafios/2.png"
+    imagenUrl: "/desafios/2.webp"
     previewUrl: "https://scratch.mit.edu/projects/1325209486/"
     pistas:
       - "Ahora todo el movimiento está definido en un mismo bloque. Siguiendo la lógica del ejercicio anterior, haz que el gatito pueda moverse en las direcciones correctas"
@@ -23,7 +23,7 @@ desafios:
   - numero: 3
     nombre: "Como pez en el agua"
     descripcion: "Ahora en lugar de un gatito, tenemos un pez nadando. Por ello queremos que su movimiento sea vea más suave y natural, ¿cómo lo lograremos? "
-    imagenUrl: "/desafios/3.png"
+    imagenUrl: "/desafios/3.webp"
     previewUrl: "https://scratch.mit.edu/projects/1323796103/"
     pistas:
        - "Nuevamente tenemos una pequeña falla en el bloque de movimiento. ¿Puedes detectarla y modificarla? "
@@ -33,7 +33,7 @@ desafios:
   - numero: 4
     nombre: "La Caminata del Duende"
     descripcion: "Esta es una animación cuadro a cuadro (¡Sí, en Scratch también podés hacer animaciones!). Descubrí cómo podemos hacer que el duende camine en loop)"
-    imagenUrl: "/desafios/4.png"
+    imagenUrl: "/desafios/4.webp"
     previewUrl: "https://scratch.mit.edu/projects/1323784909/"
     pistas:
       - "A la derecha, encontrarás dos bloques sueltos. ¿Para qué crees que nos servirán? Descubre qué hacen y dónde debes integrarlos."
@@ -44,7 +44,7 @@ desafios:
   - numero: 5
     nombre: "Laberinto"
     descripcion: "Quisieramos lograr un ejemplo jugable de un bichito en un laberinto. ¡Pero parece que nuestro bichito atraviesa las paredes! Descubrí como crear el efecto pared de nuestro laberinto."
-    imagenUrl: "/desafios/5.png"
+    imagenUrl: "/desafios/5.webp"
     previewUrl: "https://scratch.mit.edu/projects/1323796103/"
     pistas:
       - "Fijate que el bichito se mueve de otra manera: con las flechas izquierda/derecha gira y con las flechas arriba/abajo avanza y retrocede. ¿Cómo podemos basarnos en esto para crear el efecto de una colisión?"
@@ -54,7 +54,7 @@ desafios:
   - numero: 6
     nombre: "Laberinto II"
     descripcion: "Acá tenemos otro laberinto. Para lograr la sensación de 'mapa' que el personaje va descubriendo, ¡dejamos quieto al personaje y movemos el mundo a su alrededor!"
-    imagenUrl: "/desafios/6.png"
+    imagenUrl: "/desafios/6.webp"
     previewUrl: "https://scratch.mit.edu/projects/1323788869/"
     pistas:
       - "El bloque de instrucciones que controla el movimiento parece correcto, pero no funciona como esperamos. ¿Por qué crees sucede esto? ¿Cómo podemos modificarlo?"
@@ -64,7 +64,7 @@ desafios:
   - numero: 7
     nombre: "Clonando gatitos"
     descripcion: "En Scratch podemos crear muchas copias del mismo objeto y que al mismo tiempo, cada una puede tener diferente información. En este ejemplo, estamos creando 10 gatitos, pero parece haber solo uno. ¿Podés descubrir qué está pasando?"
-    imagenUrl: "/desafios/7.png"
+    imagenUrl: "/desafios/7.webp"
     previewUrl: "https://scratch.mit.edu/projects/1323797586/"
     pistas:
       - "El bloque de código de la izquierda nos indica que estamos creando 10 clones y se está ejecutando correctamente."
@@ -75,18 +75,18 @@ desafios:
   - numero: 8
     nombre: "Perspectiva"
     descripcion: "Acá tenemos otro ejemplo de una animación: un lobo que se acerca corriendo mientras las nubes en el cielo pasan. En este caso, generamos el efecto de animación, no solo mediante disfraces sino mediante el código. Descubrí cómo funciona y qué hace falta para que nuestro efecto de perspectiva funcione"
-    imagenUrl: "/desafios/8.png"
+    imagenUrl: "/desafios/8.webp"
     previewUrl: "https://scratch.mit.edu/projects/504310055/"
     pistas:
       - "Lo más importante de la animación es que está construida por capas: cada objeto es una capa que va construyendo la imagen. Hacé click en cada objeto y observa los bloques de código que contienen"
-      - "/desafios/8Pista.png"
+      - "/desafios/8Pista.webp"
       - "La perspectiva no funciona bien porque hay objetos que se comportan de forma extraña (¿Una nube que baja a la tierra? ¿Un lobo que al acercarse se achica?...)"
     solucionUrl: "https://scratch.mit.edu/projects/1323779779/"
 
   - numero: 9
     nombre: "Plataformas"
     descripcion: "Las plataformas son un formato clásico de juego. Aquí tenemos un pequeño ejemplo de un mundo pantalla por pantalla en donde debes saltar a través de plataformas y evitar tocar el suelo."
-    imagenUrl: "/desafios/9.png"
+    imagenUrl: "/desafios/9.webp"
     previewUrl: "https://scratch.mit.edu/projects/1325210683/"
     pistas:
       - "Este formato no funciona tan bien si se puede saltar desde el aire. ¿Podés lograr que solo se pueda saltar desde el suelo?"
@@ -96,7 +96,7 @@ desafios:
   - numero: 10
     nombre: "Colectora"
     descripcion: "Finalmente, tenemos un prototipo jugable de un juego de carreras (con puntaje que puedes ganar o perder y pantalla de final de juego). El juego funciona bien, solo se ve horrible. ¿Puedes descubrir qué pasa?"
-    imagenUrl: "/desafios/10.png"
+    imagenUrl: "/desafios/10.webp"
     previewUrl: "https://scratch.mit.edu/projects/1323786619/"
     pistas:
       - "El principal problema está en las capas. Fijate en la solucion cómo deberia verse el mapa y completa los bloques que hacen falta para que las capas se ordenen"

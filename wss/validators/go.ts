@@ -25,6 +25,7 @@ export const EstadoPartida = {
 export type EstadoPartida = (typeof EstadoPartida)[keyof typeof EstadoPartida]
 
 export interface JugadorPartida {
+  /** Id opaco por sala (ver `wss/id-opaco.ts`), de estudiantes y del profe. */
   userId: string
   nombre: string
 }
@@ -123,6 +124,7 @@ export const partidaDrivePendienteSchema: z.ZodType<PartidaDrivePendiente, unkno
       blanco: z.string(),
       ganador: z.enum(['negro', 'blanco']).nullable(),
       puntos: z.object({ negro: z.number(), blanco: z.number() }).nullable(),
+      motivoFin: z.enum(['conteo', 'abandono', 'captura']).nullable().default(null),
     })
     .optional(),
 })

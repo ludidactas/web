@@ -1,14 +1,18 @@
 import type { Config } from 'tailwindcss'
+import tailwindcssAnimate from 'tailwindcss-animate'
 
-// Paleta de marca LD (ver identidad visual). Estos son los únicos hex "crudos"
-// permitidos: todo el resto del código debe referenciar las clases ld-violeta/ld-azul.
-const ldVioletaClaro = '#8345FE'
-const ldVioletaOscuro = '#6F41CB'
-const ldAzulClaro = '#00B0D2'
-const ldAzulOscuro = '#4198AA'
-const ldAmarilloClaro = '#fcd55a'
-const ldAmarilloOscuro = '#f59927'
-const ldMagenta = '#94268f'
+import {
+  ldAmarilloClaro,
+  ldAmarilloOscuro,
+  ldAzulClaro,
+  ldAzulOscuro,
+  ldMagenta,
+  ldVerde,
+  ldVerdeClaro,
+  ldVerdeOscuro,
+  ldVioletaClaro,
+  ldVioletaOscuro,
+} from './src/lib/colores-ld'
 
 export default {
   darkMode: ['class'],
@@ -71,6 +75,11 @@ export default {
         'ld-magenta': {
           DEFAULT: ldMagenta,
           oscuro: ldMagenta,
+        },
+        'ld-verde': {
+          DEFAULT: ldVerde,
+          oscuro: ldVerdeOscuro,
+          claro: ldVerdeClaro,
         },
       },
       backgroundImage: {
@@ -148,6 +157,5 @@ export default {
       },
     },
   },
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  plugins: [require('tailwindcss-animate')],
+  plugins: [tailwindcssAnimate],
 } satisfies Config

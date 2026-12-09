@@ -1,10 +1,13 @@
 import { Pasaporte } from '@/wss/validators/auth'
 import { io, Socket, type ManagerOptions, type SocketOptions } from 'socket.io-client'
 
-const encuestaHost = process.env.NEXT_PUBLIC_ENCUESTA_HOST
-if (!encuestaHost) {
-  throw new Error('Falta NEXT_PUBLIC_ENCUESTA_HOST')
+const wssHost = process.env.NEXT_PUBLIC_WSS_HOST
+if (!wssHost) {
+  throw new Error('Falta NEXT_PUBLIC_WSS_HOST')
 }
+
+/** URL base del WSS. */
+export const urlWss = wssHost
 
 /**
  * Definición local del tipo de Socket con nuestro objeto 'auth' tipado.
@@ -18,7 +21,7 @@ export interface SocketWssCli extends Socket {
  * `opciones` pisa los defaults (por ejemplo `reconnection` para el dojo, que se reconecta solo).
  */
 export async function handshake(auth: Pasaporte, opciones?: Partial<ManagerOptions & SocketOptions>) {
-  return io(encuestaHost, {
+  return io(wssHost, {
     auth,
     autoConnect: false,
     reconnection: false,

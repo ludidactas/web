@@ -9,7 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import { LlamadaSalaOnline, LlamadaTablero } from '@/components/salas/go/llamadas-go'
+import { OtrasFormasDeJugar } from '@/components/salas/go/llamadas-go'
 import { ConjuntoDesafios } from '@/lib/go-dojo/components/conjunto-desafios'
 import { CAPITULOS_OGS, COLECCION_OGS, type SlugCapituloOgs } from '@/lib/go-dojo/desafios/capitulos'
 import type { Desafio } from '@/lib/go-dojo/tipos'
@@ -45,12 +45,10 @@ export default function ContenidoDojoGo({
   return (
     <div className="flex flex-col w-full max-w-6xl px-4 md:px-8 pt-16 pb-32 md:pb-40">
       <Toaster position="top-center" richColors />
-      <h1 className="flex flex-col-reverse sm:flex-row gap-2 items-center justify-center text-3xl md:text-8xl p-4 mb-4">
+      <div className="flex flex-col-reverse sm:flex-row gap-2 items-center justify-center text-3xl md:text-8xl p-4 mb-4">
         <Image className="w-52" width={1000} height={1000} src={'/img/dojo.png'} alt={'dojo'} />
-        {/* <Icon className="-rotate-3" icon="bi:grid-3x3" /> */}
-        {/* <Outlined outlineColor='black' radius={2} className='text-red-600 rounded-xl'>Dojo de Go</Outlined> */}
-        Dojo de Go
-      </h1>
+        <h1>Dojo de Go</h1>
+      </div>
       <p className="text-sm sm:text-base text-center text-slate-600 ">
         Un Dojo es un un <span className="text-black font-bold ">espacio destinado a la práctica y enseñanza. </span>
       </p>
@@ -142,8 +140,7 @@ export default function ContenidoDojoGo({
         />
       </div>
 
-      <LlamadaTablero className="mt-12" />
-      <LlamadaSalaOnline className="mt-8" />
+      <OtrasFormasDeJugar opciones={['tablero', 'salas']} className="max-w-5xl mx-auto mt-16" />
     </div>
   )
 }

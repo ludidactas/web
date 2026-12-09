@@ -1,11 +1,12 @@
 import { accionSignIn, accionSignOut } from './botones-actions'
 import { BtnAuth } from '@/components/ui/btn-auth'
+import { BtnAuthEnviar } from '@/components/ui/btn-auth-enviar'
 import { Icon } from '@iconify/react/dist/iconify.js'
 
 export function SignIn({ redirectTo }: { redirectTo: string }) {
   return (
     <form action={accionSignIn.bind(null, redirectTo)}>
-      <BtnAuth type="submit">Conectarse con Google</BtnAuth>
+      <BtnAuthEnviar>Conectarse con Google</BtnAuthEnviar>
     </form>
   )
 }

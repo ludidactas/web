@@ -1,7 +1,8 @@
 'use client'
 
 import Image from 'next/image'
-import Link from 'next/link'
+import Link, { useLinkStatus } from 'next/link'
+import { Icon } from '@iconify/react/dist/iconify.js'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 
@@ -41,11 +42,23 @@ function BotonFlotante({ href, activo, src, alt }: { href: string; activo: boole
       aria-label={alt}
       aria-current={activo}
       className={cn(
-        'w-20 h-20 p-1 rounded-full shadow-lg overflow-hidden bg-white transition-transform hover:scale-105 active:scale-95',
+        'relative w-20 h-20 p-1 rounded-full shadow-lg overflow-hidden bg-white transition-transform hover:scale-105 active:scale-95',
         activo ? 'ring-4 ring-ld-violeta' : 'ring-2 ring-white'
       )}
     >
       <Image src={src} alt={alt} width={56} height={56} className="w-full h-full object-contain" />
+      <IndicadorCarga />
     </Link>
+  )
+}
+
+/** Spinner sobre el botón mientras carga la vista a la que navega: la sala queda en pantalla hasta que llega. */
+function IndicadorCarga() {
+  const { pending } = useLinkStatus()
+  if (!pending) return null
+  return (
+    <span className="absolute inset-0 flex items-center justify-center bg-white/70">
+      <Icon className="w-12 h-12 text-ld-violeta" icon="line-md:loading-alt-loop" aria-label="Cargando" />
+    </span>
   )
 }

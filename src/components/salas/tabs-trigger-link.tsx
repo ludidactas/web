@@ -1,7 +1,8 @@
 'use client'
 
-import Link from 'next/link'
+import Link, { useLinkStatus } from 'next/link'
 import { cn } from '@/lib/utils'
+import { ContenidoCargando } from '@/components/custom/contenido-cargando'
 
 /** Tab con el mismo aspecto que un `TabsTrigger`, pero que en vez de cambiar el contenido local
  * navega a otra ruta. Se usa para las pestañas de Encuestas/Go en la vista mobile del profe y del estudiante, que son
@@ -23,7 +24,17 @@ export function TabsTriggerLink({
         className
       )}
     >
-      {children}
+      <EtiquetaConCarga>{children}</EtiquetaConCarga>
     </Link>
+  )
+}
+
+/** Tres puntitos en lugar de la etiqueta mientras carga la vista a la que navega: la sala queda en pantalla hasta que llega. */
+function EtiquetaConCarga({ children }: { children: React.ReactNode }) {
+  const { pending } = useLinkStatus()
+  return (
+    <ContenidoCargando cargando={pending} iconClassName="w-10 h-10 text-white">
+      {children}
+    </ContenidoCargando>
   )
 }

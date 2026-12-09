@@ -56,8 +56,7 @@ export default function EncuestasEstudiante({ idSala }: { idSala: string }) {
   const encuestasVisibles = encuestas.filter((e) => e.isPublished)
   const conectando = statusesDeCarga.includes(estado)
 
-  if (conectando || (posibleVacio && !confirmadoVacio))
-    return <LoadingSala overlay mensaje="Contactando con server de salas..." />
+  if (conectando) return <LoadingSala overlay mensaje="Contactando con server de salas..." />
 
   return (
     <div>
@@ -88,6 +87,13 @@ export default function EncuestasEstudiante({ idSala }: { idSala: string }) {
               {encuestasVisibles.map((e) => (
                 <DisplayEncuesta key={e.id} encuesta={e} />
               ))}
+            </div>
+          )}
+
+          {posibleVacio && !confirmadoVacio && (
+            <div role="status" className="flex flex-col items-center gap-2 my-10 text-muted-foreground">
+              <Icon className="h-16 w-16" icon="line-md:loading-alt-loop" />
+              <p className="text-xl">Cargando...</p>
             </div>
           )}
 
